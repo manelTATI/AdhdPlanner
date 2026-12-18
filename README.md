@@ -21,6 +21,8 @@ Without keys in `.env`, the app simply stays on this device.
 1. supabase.com → **New project** (any name, a strong database password, the region nearest you).
 2. **SQL Editor** → **New query** → paste all of `backend/supabase/schema.sql` → **Run**.
    It creates the 6 tables, their security rules, live updates and the private `avatars` bucket.
+   If it says **relation "tasks" already exists** (left from the old PowerSync setup), first run
+   `backend/supabase/reset.sql` in a new query, then run `schema.sql` again.
 3. **Authentication → URL Configuration**:
    - **Site URL**: `http://localhost:8081`
    - **Redirect URLs** → add: `http://localhost:8081`, `http://localhost:8081/**` and `exp://**`
