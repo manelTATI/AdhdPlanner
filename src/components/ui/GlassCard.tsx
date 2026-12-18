@@ -11,7 +11,9 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: tokens.glass,
     borderColor: tokens.glassBorder,
+    borderTopColor: tokens.glassHighlight,
     borderWidth: 1,
+    boxShadow: tokens.cardShadow,
     borderRadius: tokens.radius,
     padding: tokens.space,
   },

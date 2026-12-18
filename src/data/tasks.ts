@@ -3,7 +3,7 @@
 // Screens only talk to this file: to switch back to PowerSync, swap these
 // actions for the SQL versions in src/db/queries/tasks.ts.
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
@@ -61,12 +61,18 @@ export const useTasks = create<TasksState>()(
           return true;
         },
         deleteTask: (id) => set((s) => ({ tasks: s.tasks.filter((t) => t.id !== id) })),
+        // Picked tasks go to the end of the list, so Today shows them in the order you chose them.
         moveToToday: (id) => {
           if (get().tasks.filter((t) => t.status === 'today').length >= MAX_TODAY) return false;
           update(id, () => ({ status: 'today' }));
+          set((s) => ({ tasks: [...s.tasks.filter((t) => t.id !== id), ...s.tasks.filter((t) => t.id === id)] }));
           return true;
         },
-        notToday: (id) => update(id, () => ({ status: 'inbox' })),
+        // Back to the top of Brain dump, where you'll see it.
+        notToday: (id) => {
+          update(id, () => ({ status: 'inbox' }));
+          set((s) => ({ tasks: [...s.tasks.filter((t) => t.id === id), ...s.tasks.filter((t) => t.id !== id)] }));
+        },
         completeTask: (id) => update(id, () => ({ status: 'done' })),
         addStep: (taskId, rawTitle) => {
           const title = rawTitle.trim().slice(0, MAX_TITLE_LENGTH);
@@ -95,11 +101,5 @@ export const selectToday = (s: TasksState) => s.tasks.filter((t) => t.status ===
 
 /** True once saved tasks have been loaded from storage. */
 export function useTasksHydrated() {
-  const [hydrated, setHydrated] = useState(useTasks.persist.hasHydrated());
-  useEffect(() => {
-    const unsub = useTasks.persist.onFinishHydration(() => setHydrated(true));
-    setHydrated(useTasks.persist.hasHydrated());
-    return unsub;
-  }, []);
-  return hydrated;
+  return useSyncExternalStore(useTasks.persist.onFinishHydration, useTasks.persist.hasHydrated);
 }

@@ -22,8 +22,9 @@ export function Button({ title, onPress, variant = 'primary', disabled, style, a
       accessibilityLabel={accessibilityLabel ?? title}
       style={({ pressed }) => [
         styles.base,
-        { backgroundColor: primary ? tokens.primaryBg : tokens.softButton },
-        (pressed || disabled) && { opacity: disabled ? 0.4 : 0.8 },
+        primary ? { backgroundColor: tokens.primaryBg } : styles.soft,
+        pressed && !disabled && styles.pressed,
+        disabled && { opacity: 0.4 },
         style,
       ]}
     >
@@ -34,5 +35,8 @@ export function Button({ title, onPress, variant = 'primary', disabled, style, a
 
 const styles = StyleSheet.create({
   base: { borderRadius: 999, paddingVertical: 12, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center' },
+  soft: { backgroundColor: tokens.softButton, borderWidth: 1, borderColor: tokens.glassBorder },
+  // A small squash on press so taps feel physical.
+  pressed: { opacity: 0.85, transform: [{ scale: 0.97 }] },
   label: { fontFamily: tokens.font.bold, fontSize: 16 },
 });

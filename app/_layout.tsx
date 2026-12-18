@@ -29,5 +29,6 @@ function LocalRoot() {
 
 // Sync is paused: the Phase 0 sign-in + PowerSync root is only loaded when switched on,
 // so its Supabase/PowerSync code never runs in local mode.
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- lazy load keeps sync code out of local mode
 const Root: ComponentType = SYNC_ENABLED ? require('@/sync/SyncRoot').default : LocalRoot;
 export default Root;
