@@ -1,11 +1,15 @@
 // One task on the Today screen: its steps (tick them off), a box to add a step,
-// and two ways out: "Done" or "Not today" (back to Brain dump, nothing lost).
+// a Focus shortcut, and two ways out: "Done" or "Not today" (back to Brain dump, nothing lost).
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { StepCheckbox } from '@/components/StepCheckbox';
 import { Button } from '@/components/ui/Button';
 import { GlassCard } from '@/components/ui/GlassCard';
+import { useFocus } from '@/data/focus';
 import { MAX_TITLE_LENGTH, useTasks, type Task } from '@/data/tasks';
+import { celebrate } from '@/lib/feedback';
 import { keepFocusOnSubmit } from '@/lib/keepFocus';
 import { tokens } from '@/theme/tokens';
 
@@ -17,6 +21,8 @@ export function TodayTaskCard({ task }: { task: Task }) {
   const deleteStep = useTasks((s) => s.deleteStep);
   const completeTask = useTasks((s) => s.completeTask);
   const notToday = useTasks((s) => s.notToday);
+  const pickTask = useFocus((s) => s.pickTask);
+  const focusIdle = useFocus((s) => s.phase === 'idle');
 
   const doneCount = task.steps.filter((st) => st.done).length;
 
@@ -27,7 +33,23 @@ export function TodayTaskCard({ task }: { task: Task }) {
 
   return (
     <GlassCard style={styles.card}>
-      <Text style={styles.title}>{task.title}</Text>
+      <View style={styles.titleRow}>
+        <Text style={styles.title}>{task.title}</Text>
+        {focusIdle && (
+          <Pressable
+            onPress={() => {
+              pickTask(task.id);
+              router.navigate('/focus');
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={`Focus on ${task.title}`}
+            hitSlop={8}
+            style={({ pressed }) => [styles.focusPill, pressed && { opacity: 0.7 }]}
+          >
+            <Text style={styles.focusPillText}>Focus ▸</Text>
+          </Pressable>
+        )}
+      </View>
       {task.steps.length > 0 && (
         <Text style={styles.progress}>
           {doneCount} of {task.steps.length} steps
@@ -37,19 +59,7 @@ export function TodayTaskCard({ task }: { task: Task }) {
       <View style={styles.steps}>
         {task.steps.map((step) => (
           <View key={step.id} style={styles.stepRow}>
-            <Pressable
-              onPress={() => toggleStep(task.id, step.id)}
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: step.done }}
-              accessibilityLabel={step.title}
-              hitSlop={8}
-              style={styles.stepMain}
-            >
-              <View style={[styles.box, step.done && styles.boxDone]}>
-                {step.done && <Text style={styles.tick}>✓</Text>}
-              </View>
-              <Text style={[styles.stepText, step.done && styles.stepTextDone]}>{step.title}</Text>
-            </Pressable>
+            <StepCheckbox title={step.title} done={step.done} onToggle={() => toggleStep(task.id, step.id)} />
             <Pressable
               onPress={() => deleteStep(task.id, step.id)}
               accessibilityRole="button"
@@ -77,7 +87,10 @@ export function TodayTaskCard({ task }: { task: Task }) {
       />
 
       <View style={styles.actions}>
-        <Button title="Done ✓" onPress={() => completeTask(task.id)} style={styles.action} />
+        <Button title="Done ✓" onPress={() => {
+            celebrate();
+            completeTask(task.id);
+          }} style={styles.action} />
         <Button
           title="Not today"
           variant="soft"
@@ -92,24 +105,13 @@ export function TodayTaskCard({ task }: { task: Task }) {
 
 const styles = StyleSheet.create({
   card: { gap: 10 },
-  title: { fontFamily: tokens.font.black, fontSize: 20, color: tokens.text },
+  titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  focusPill: { backgroundColor: tokens.softButton, borderRadius: 999, paddingVertical: 6, paddingHorizontal: 12, marginTop: 2 },
+  focusPillText: { fontFamily: tokens.font.bold, fontSize: 13, color: tokens.accent },
+  title: { flex: 1, fontFamily: tokens.font.black, fontSize: 20, color: tokens.text },
   progress: { fontFamily: tokens.font.semibold, fontSize: 14, color: tokens.glow, marginTop: -6 },
   steps: { gap: 8 },
   stepRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  stepMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 36 },
-  box: {
-    width: 26,
-    height: 26,
-    borderRadius: 9,
-    borderWidth: 2,
-    borderColor: tokens.muted,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  boxDone: { backgroundColor: tokens.glow, borderColor: tokens.glow },
-  tick: { color: tokens.bgBottom, fontFamily: tokens.font.black, fontSize: 15 },
-  stepText: { flex: 1, fontFamily: tokens.font.semibold, fontSize: 16, color: tokens.text },
-  stepTextDone: { color: tokens.muted, textDecorationLine: 'line-through' },
   remove: { fontSize: 20, color: tokens.muted, fontFamily: tokens.font.bold },
   input: {
     backgroundColor: 'rgba(0,0,0,0.15)',

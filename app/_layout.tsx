@@ -6,13 +6,16 @@ import { StatusBar } from 'expo-status-bar';
 import type { ComponentType } from 'react';
 import { View } from 'react-native';
 
+import { useFocusHydrated } from '@/data/focus';
 import { useTasksHydrated } from '@/data/tasks';
 import { SYNC_ENABLED } from '@/lib/config';
 import { tokens } from '@/theme/tokens';
 
 function LocalRoot() {
   const [fontsLoaded] = useFonts({ Nunito_400Regular, Nunito_600SemiBold, Nunito_700Bold, Nunito_800ExtraBold });
-  const hydrated = useTasksHydrated();
+  const tasksReady = useTasksHydrated();
+  const focusReady = useFocusHydrated();
+  const hydrated = tasksReady && focusReady;
 
   if (!fontsLoaded || !hydrated) return <View style={{ flex: 1, backgroundColor: tokens.bgBottom }} />;
 
