@@ -14,6 +14,22 @@ export const MAX_TODAY = 5;
 export const MAX_TEXT = 500;
 export const POINTS = { task: 10, step: 2, focusMinute: 1 } as const;
 
+/** Growth stages by points. */
+export const STAGES = [
+  { name: 'Seed', min: 0 },
+  { name: 'Sprout', min: 100 },
+  { name: 'Little tree', min: 200 },
+  { name: 'Tree', min: 400 },
+  { name: 'Forest', min: 800 },
+] as const;
+
+/** Stage name, level number (one level per 50 points, starting at 1) and the next stage. */
+export function levelFor(score: number) {
+  let i = 0;
+  while (i + 1 < STAGES.length && score >= STAGES[i + 1].min) i++;
+  return { stage: STAGES[i].name, level: Math.floor(score / 50) + 1, next: STAGES[i + 1] ?? null };
+}
+
 export type Tag = 'study' | 'work' | 'home' | 'easy';
 export const TAGS: Record<Tag, { label: string; emoji: string; color: string }> = {
   study: { label: 'Study', emoji: '📚', color: colors.tagStudy },
@@ -38,7 +54,23 @@ export type Task = {
 };
 export type Thought = { id: string; text: string; createdAt: string; /** Set once made into a task. */ taskId: string | null };
 
-export type NewTask = { title: string; emoji: string; tag: Tag; steps: string[]; list: 'today' | 'someday' };
+export type NewTask = { title: string; emoji: string; tag: Tag; steps: { title: string; done: boolean }[]; list: 'today' | 'someday' };
+
+/** Emoji guessed from words in a task title. */
+export function suggestEmoji(title: string) {
+  const t = title.toLowerCase();
+  if (/\b(revise|revision|study|studying|exam|exams|homework|read)\b/.test(t)) return '📚';
+  if (/\b(email|e-mail|mail|call|phone|reply|message)\b/.test(t)) return '✉️';
+  if (/\b(clean|tidy|wash|laundry|dishes)\b/.test(t)) return '🧹';
+  if (/\bwater\b/.test(t)) return '💧';
+  if (/\b(buy|shop|shopping|groceries)\b/.test(t)) return '🛒';
+  return '✨';
+}
+
+/** 2 or more days since the last open. */
+export function isAway(lastOpenAt: string | null, now = new Date()) {
+  return lastOpenAt != null && now.getTime() - new Date(lastOpenAt).getTime() >= 2 * 86_400_000;
+}
 
 export function newId() {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
@@ -133,10 +165,11 @@ export const useStore = create<State>()(
           if (!title) return { ok: false, reason: 'empty' };
           if (input.list === 'today' && selectOpenToday(get()).length >= MAX_TODAY) return { ok: false, reason: 'full' };
           const id = newId();
+          // Steps ticked while creating the task give no points (scored), so nothing can be farmed.
           const steps = input.steps
-            .map((s) => s.trim().slice(0, MAX_TEXT))
-            .filter(Boolean)
-            .map((title) => ({ id: newId(), title, done: false, scored: false }));
+            .map((s) => ({ title: s.title.trim().slice(0, MAX_TEXT), done: s.done }))
+            .filter((s) => s.title)
+            .map((s) => ({ id: newId(), title: s.title, done: s.done, scored: s.done }));
           set((s) => ({
             tasks: [
               ...s.tasks,
@@ -192,9 +225,8 @@ export const useStore = create<State>()(
         setGuideSeen: () => set({ guideSeen: true }),
 
         registerOpen: () => {
-          const { lastOpenAt } = get();
           const now = new Date();
-          const away = lastOpenAt != null && now.getTime() - new Date(lastOpenAt).getTime() >= 2 * 86_400_000;
+          const away = isAway(get().lastOpenAt, now);
           set((s) => ({
             lastOpenAt: now.toISOString(),
             // After time away, old open Today tasks quietly move to Someday.

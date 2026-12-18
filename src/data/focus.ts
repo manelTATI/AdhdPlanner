@@ -1,73 +1,111 @@
-// Focus timer state. Stores timestamps (not a ticking counter), so the timer stays right
-// when the app is closed, backgrounded or the page reloads.
+// Focus timer. Stores timestamps (not a ticking counter), so the time stays right when the
+// app is closed, backgrounded or the page reloads.
+//
+// mode: idle → running ⇄ paused → (time up) → break (after 25) or started (after 2) → idle.
+// Every focused minute gives +1 point (see addFocusMinutes in store.ts).
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
-export const FOCUS_MS = 25 * 60_000;
-export const BREAK_MS = 5 * 60_000;
-export const EXTEND_MS = 10 * 60_000;
+import { useStore } from '@/data/store';
 
-export type FocusPhase = 'idle' | 'focus' | 'break';
+export const MIN = 60_000;
+export const BREAK_MS = 5 * MIN;
+
+export type FocusKind = 25 | 2;
+export type FocusMode = 'idle' | 'running' | 'paused' | 'started' | 'break';
 
 type FocusState = {
-  phase: FocusPhase;
-  /** Task being focused on (null = just focusing). Also the one picked while idle. */
+  mode: FocusMode;
+  kind: FocusKind;
   taskId: string | null;
-  startedAt: number | null;
+  /** Running: when the round ends. Break: when the break ends. */
   endsAt: number | null;
-  /** Minutes focused in the round that just ended; shown as a small win. */
-  lastMinutes: number | null;
+  /** Paused: time still to go. */
+  remainingMs: number | null;
+  /** How grown the plant is (0..1); kept after stopping early. */
+  growth: number;
+
   pickTask: (taskId: string | null) => void;
-  start: () => void;
-  addTen: () => void;
-  /** End the focus round now (early or after time is up). */
-  finish: () => void;
-  startBreak: () => void;
-  /** Back to idle, e.g. skipping a break. */
-  stop: () => void;
+  start: (kind: FocusKind) => void;
+  pause: () => void;
+  resume: () => void;
+  /** Stop before the end: the minutes done still count, the plant keeps what it grew. */
+  stopEarly: () => void;
+  /** Called when the clock reaches zero. */
+  complete: () => void;
+  /** After a 2-minute start, carry on with a full 25. */
+  keepGoing: () => void;
+  backToIdle: () => void;
 };
+
+const durationOf = (kind: FocusKind) => kind * MIN;
+
+/** Plant starts 30% grown and grows with the round. */
+export const plantGrowth = (doneFraction: number) => 0.3 + 0.7 * Math.max(0, Math.min(1, doneFraction));
+
+function award(ms: number) {
+  useStore.getState().addFocusMinutes(Math.round(ms / MIN));
+}
 
 export const useFocus = create<FocusState>()(
   persist(
-    (set, get) => ({
-      phase: 'idle',
-      taskId: null,
-      startedAt: null,
-      endsAt: null,
-      lastMinutes: null,
-      pickTask: (taskId) => set({ taskId }),
-      start: () => {
-        const now = Date.now();
-        set({ phase: 'focus', startedAt: now, endsAt: now + FOCUS_MS, lastMinutes: null });
-      },
-      addTen: () => {
-        const { endsAt } = get();
-        if (endsAt == null) return;
-        // If time already ran out, the extra 10 minutes start now.
-        set({ endsAt: Math.max(endsAt, Date.now()) + EXTEND_MS });
-      },
-      finish: () => {
-        const { startedAt, endsAt } = get();
-        const end = Math.min(Date.now(), endsAt ?? Date.now());
-        const minutes = startedAt == null ? 0 : Math.max(0, Math.round((end - startedAt) / 60_000));
-        set({ phase: 'idle', startedAt: null, endsAt: null, lastMinutes: minutes });
-      },
-      startBreak: () => {
-        const now = Date.now();
-        set({ phase: 'break', startedAt: now, endsAt: now + BREAK_MS, lastMinutes: null });
-      },
-      stop: () => set({ phase: 'idle', startedAt: null, endsAt: null }),
-    }),
+    (set, get) => {
+      const remaining = () => {
+        const s = get();
+        if (s.mode === 'running' && s.endsAt != null) return Math.max(0, s.endsAt - Date.now());
+        if (s.mode === 'paused' && s.remainingMs != null) return s.remainingMs;
+        return durationOf(s.kind);
+      };
+
+      return {
+        mode: 'idle',
+        kind: 25,
+        taskId: null,
+        endsAt: null,
+        remainingMs: null,
+        growth: 0.3,
+
+        pickTask: (taskId) => set({ taskId }),
+        start: (kind) => set({ mode: 'running', kind, endsAt: Date.now() + durationOf(kind), remainingMs: null, growth: 0.3 }),
+        pause: () => {
+          if (get().mode !== 'running') return;
+          set({ mode: 'paused', remainingMs: remaining(), endsAt: null });
+        },
+        resume: () => {
+          const { mode, remainingMs } = get();
+          if (mode !== 'paused' || remainingMs == null) return;
+          set({ mode: 'running', endsAt: Date.now() + remainingMs, remainingMs: null });
+        },
+        stopEarly: () => {
+          const s = get();
+          if (s.mode !== 'running' && s.mode !== 'paused') return;
+          const done = durationOf(s.kind) - remaining();
+          award(done);
+          set({ mode: 'idle', endsAt: null, remainingMs: null, growth: plantGrowth(done / durationOf(s.kind)) });
+        },
+        complete: () => {
+          const s = get();
+          if (s.mode !== 'running') return;
+          award(durationOf(s.kind));
+          if (s.kind === 25) set({ mode: 'break', endsAt: Date.now() + BREAK_MS, remainingMs: null, growth: 1 });
+          else set({ mode: 'started', endsAt: null, remainingMs: null, growth: 1 });
+        },
+        keepGoing: () => get().start(25),
+        backToIdle: () => set({ mode: 'idle', endsAt: null, remainingMs: null, kind: 25 }),
+      };
+    },
     {
-      name: 'adhd-planner/focus',
+      name: 'adhd-planner/focus-v2',
       version: 1,
       storage: createJSONStorage(() => AsyncStorage),
-      partialize: ({ phase, taskId, startedAt, endsAt, lastMinutes }) => ({ phase, taskId, startedAt, endsAt, lastMinutes }),
+      partialize: ({ mode, kind, taskId, endsAt, remainingMs, growth }) => ({ mode, kind, taskId, endsAt, remainingMs, growth }),
     },
   ),
 );
+
+export const focusDuration = durationOf;
 
 /** True once the saved timer has been loaded from storage. */
 export function useFocusHydrated() {
@@ -90,15 +128,9 @@ export function useNow(active: boolean) {
   return now;
 }
 
-/** Plant stage from minutes focused: 0 seed, 1 sprout, 2 young plant, 3 in flower (25 min). */
-export function plantStage(elapsedMs: number) {
-  if (elapsedMs >= FOCUS_MS) return 3;
-  return Math.min(2, Math.floor((elapsedMs / FOCUS_MS) * 3)) as 0 | 1 | 2;
-}
-
 export function formatClock(ms: number) {
   const total = Math.max(0, Math.ceil(ms / 1000));
   const m = Math.floor(total / 60);
   const s = total % 60;
-  return `${m}:${s.toString().padStart(2, '0')}`;
+  return `${String(m).padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
 }

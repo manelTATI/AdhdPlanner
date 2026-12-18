@@ -28,6 +28,8 @@ function LocalRoot() {
             <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
               <Stack.Screen name="(tabs)" />
               <Stack.Screen name="add-task" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
+              <Stack.Screen name="welcome-guide" options={{ animation: 'fade' }} />
+              <Stack.Screen name="welcome-back" options={{ animation: 'fade' }} />
             </Stack>
           </>
         )}

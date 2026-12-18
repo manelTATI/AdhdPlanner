@@ -13,13 +13,13 @@ export function Card({ children, big, style }: { children: ReactNode; big?: bool
 }
 
 /** Rounded bar; the fill animates over 0.3 s. Day bar: 12 px yellow. Step bar: 8 px green. */
-export function ProgressBar({ value, kind, style }: { value: number; kind: 'day' | 'step'; style?: StyleProp<ViewStyle> }) {
+export function ProgressBar({ value, kind, height: h, style }: { value: number; kind: 'day' | 'step'; height?: number; style?: StyleProp<ViewStyle> }) {
   const p = useSharedValue(value);
   useEffect(() => {
     p.value = withTiming(Math.max(0, Math.min(1, value)), { duration: 300 });
   }, [p, value]);
   const fill = useAnimatedStyle(() => ({ width: `${p.value * 100}%` }));
-  const height = kind === 'day' ? 12 : 8;
+  const height = h ?? (kind === 'day' ? 12 : 8);
   return (
     <View
       style={[{ height, borderRadius: height / 2, backgroundColor: colors.bgDeep, overflow: 'hidden' }, style]}
