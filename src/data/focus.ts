@@ -45,8 +45,9 @@ const durationOf = (kind: FocusKind) => kind * MIN;
 /** Plant starts 30% grown and grows with the round. */
 export const plantGrowth = (doneFraction: number) => 0.3 + 0.7 * Math.max(0, Math.min(1, doneFraction));
 
-function award(ms: number) {
-  useStore.getState().addFocusMinutes(Math.round(ms / MIN));
+/** Saves the focus session (+1 point per minute). */
+function award(ms: number, kind: FocusKind, taskId: string | null) {
+  useStore.getState().addFocusMinutes(Math.round(ms / MIN), { kind: kind === 2 ? '2' : '25', taskId });
 }
 
 export const useFocus = create<FocusState>()(
@@ -82,13 +83,13 @@ export const useFocus = create<FocusState>()(
           const s = get();
           if (s.mode !== 'running' && s.mode !== 'paused') return;
           const done = durationOf(s.kind) - remaining();
-          award(done);
+          award(done, s.kind, s.taskId);
           set({ mode: 'idle', endsAt: null, remainingMs: null, growth: plantGrowth(done / durationOf(s.kind)) });
         },
         complete: () => {
           const s = get();
           if (s.mode !== 'running') return;
-          award(durationOf(s.kind));
+          award(durationOf(s.kind), s.kind, s.taskId);
           if (s.kind === 25) set({ mode: 'break', endsAt: Date.now() + BREAK_MS, remainingMs: null, growth: 1 });
           else set({ mode: 'started', endsAt: null, remainingMs: null, growth: 1 });
         },

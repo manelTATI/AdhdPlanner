@@ -5,12 +5,17 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { Pressable, StyleSheet, Text } from 'react-native';
 
-import { useProfile } from '@/data/store';
+import { useProfile, useStore } from '@/data/store';
 import { colors, font } from '@/theme';
 
 export function ProfilePhoto({ size, border = 2, onPress }: { size: number; border?: number; onPress?: () => void }) {
   const photo = useProfile((s) => s.photo);
-  const setPhoto = useProfile((s) => s.setPhoto);
+  const savePhoto = useProfile((s) => s.setPhoto);
+  // A newly picked photo is also uploaded to your account (when logged in).
+  const setPhoto = (uri: string) => {
+    savePhoto(uri);
+    useStore.getState().photoPicked();
+  };
 
   async function pick() {
     const result = await ImagePicker.launchImageLibraryAsync({

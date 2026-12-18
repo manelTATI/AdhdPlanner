@@ -2,7 +2,9 @@ import { Redirect, Tabs } from 'expo-router';
 import { useEffect, useState } from 'react';
 
 import { TabBar } from '@/components/TabBar';
+import { useAuth } from '@/data/auth';
 import { isAway, useStore } from '@/data/store';
+import { syncConfigured } from '@/lib/env';
 import { colors } from '@/theme';
 
 // The "is this a new app open?" check runs once per launch, not every time the tabs remount.
@@ -10,6 +12,8 @@ let openChecked = false;
 
 export default function TabsLayout() {
   const guideSeen = useStore((s) => s.guideSeen);
+  // Log in first (unless sync isn't set up in .env, or you chose to stay local).
+  const needsLogin = useAuth((s) => syncConfigured && !s.session && !s.localOnly);
   // Decide before registering the open (which updates lastOpenAt).
   const [away] = useState(() => !openChecked && isAway(useStore.getState().lastOpenAt));
 
@@ -19,6 +23,7 @@ export default function TabsLayout() {
     useStore.getState().registerOpen(); // also quietly moves old Today tasks to Someday after time away
   }, []);
 
+  if (needsLogin) return <Redirect href="/login" />;
   if (!guideSeen) return <Redirect href="/welcome-guide" />;
   if (away) return <Redirect href="/welcome-back" />;
 

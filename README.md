@@ -1,55 +1,47 @@
-# ADHD Planner — Phase 0 (sync proof)
+# ADHD Planner
 
-Expo (SDK 58) + Expo Router + PowerSync + Supabase. Runs on iPhone (Expo Go) and in the browser.
+Expo (SDK 58) + Expo Router + Supabase. Runs on iPhone (Expo Go) and in the browser.
 
-## How the pieces fit
 ```
-Phone / Browser ──writes──▶ local SQLite (instant, works offline)
-        │                         │
-        │                  PowerSync SDK uploads changes ──▶ Supabase (Postgres + RLS)
-        │                                                        │
-        └──◀── PowerSync service streams YOUR rows back ◀── reads changes (publication "powersync")
+ Phone / laptop                                     Supabase
+ ┌──────────────────────────┐   upload changes   ┌──────────────────────────────┐
+ │ app reads & writes the   │ ─────────────────▶ │ Postgres + row-level security │
+ │ local store first        │ ◀───────────────── │ (each person: own rows only)  │
+ │ (works offline)          │  changes + live    │ Realtime · Auth · Storage     │
+ └──────────────────────────┘     pings          └──────────────────────────────┘
 ```
+
+The app never waits on the network. Changes are saved on the device and uploaded in the
+background (`src/data/sync.ts`); Supabase Realtime tells your other devices within seconds.
+Without keys in `.env`, the app simply stays on this device.
 
 ## One-time setup
 
-### 1. Supabase (database + login)
-1. supabase.com → New project. Save the database password somewhere safe.
-2. **SQL Editor** → New query → paste `backend/supabase/migrations/0001_tasks.sql` → **Run**.
-3. Open `backend/supabase/migrations/0002_powersync_role.sql`, copy it into a new query,
-   replace `CHANGE_ME` with a long random password **in the editor only** (don't save it in the file) → **Run**.
-4. **Authentication → URL Configuration**: Site URL = `http://localhost:8081`.
-   Redirect URLs: `http://localhost:8081` (web) and `exp://**` (phone link opens Expo Go).
-   ⚠️ Remove `exp://**` before real users get the app (use the `adhdplanner://` scheme instead).
-5. (Optional) Email templates are locked without custom SMTP. With SMTP set up, you can add
-   `{{ .Token }}` to the Magic Link email so the in-app code box works too.
-6. **Project Settings → API keys**: copy the Project URL and the **anon / publishable** key.
+### 1. Supabase project
+1. supabase.com → **New project** (any name, a strong database password, the region nearest you).
+2. **SQL Editor** → **New query** → paste all of `backend/supabase/schema.sql` → **Run**.
+   It creates the 6 tables, their security rules, live updates and the private `avatars` bucket.
+3. **Authentication → URL Configuration**:
+   - **Site URL**: `http://localhost:8081`
+   - **Redirect URLs** → add: `http://localhost:8081`, `http://localhost:8081/**` and `exp://**`
+     (the last one lets the magic link open the app in Expo Go on your phone).
+4. **Project Settings → API** (or the **Connect** button): copy the **Project URL** and the
+   **anon / publishable** key. Never the `service_role` / secret key.
 
-### 2. PowerSync (sync service)
-1. dashboard.powersync.com → create a project + instance.
-2. **Database Connection** → Postgres: paste Supabase's **Direct connection** string
-   (Supabase → Connect → Direct), set user `powersync_role` + the password from step 1.3,
-   SSL `verify-full` → Test → Save.
-3. **Client Auth** → turn on **Use Supabase Auth** → Save and Deploy.
-4. **Sync Streams** → paste `backend/powersync/sync-config.yaml` → Validate → Deploy.
-5. Copy the instance URL.
-
-### 3. Local `.env`
-Fill in `.env` (already created from `.env.example`, ignored by git):
-```
-EXPO_PUBLIC_SUPABASE_URL=https://xxxx.supabase.co
-EXPO_PUBLIC_SUPABASE_ANON_KEY=...
-EXPO_PUBLIC_POWERSYNC_URL=https://xxxx.powersync.journeyapps.com
-```
-Never put the service_role key or any database password here.
+### 2. `.env`
+Copy `.env.example` to `.env` and fill in the two values, then restart `npx expo start`.
 
 ## Run
-- Laptop: `npx expo start --web` → http://localhost:8081
-- iPhone: install **Expo Go**, run `npx expo start`, scan the QR with the Camera app
-  (same Wi-Fi; otherwise `npx expo start --tunnel`).
+```bash
+npx expo start          # press w for the browser, or scan the QR code with Expo Go
+```
+Your phone and laptop must be on the same Wi-Fi for Expo Go.
 
-## Notes
-- Expo Go uses PowerSync's alpha in-memory SQLite: phone data is lost when the app is fully closed
-  (it re-downloads on next sign-in). A development build (`eas build --profile development`,
-  needs a paid Apple account for iPhone) switches to real SQLite automatically.
-- `npm install` re-copies PowerSync's web worker into `public/@powersync/` (postinstall).
+## Security rules (row-level security)
+Every table has 4 rules, all based on `user_id = auth.uid()` (the logged-in person):
+- **Read own rows**: you can only see rows that belong to you.
+- **Add own rows**: you can only add rows marked as yours.
+- **Change own rows**: you can only change your own rows, and can't give them to someone else.
+- **Delete own rows**: you can only delete your own rows.
+Logged-out visitors get no access at all. Photos live in `avatars/<your user id>/`, and only
+you can read or change that folder.

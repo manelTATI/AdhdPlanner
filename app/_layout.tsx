@@ -1,22 +1,46 @@
 import '@/lib/polyfills'; // must stay first
 
 import { Nunito_400Regular, Nunito_600SemiBold, Nunito_700Bold, Nunito_800ExtraBold, useFonts } from '@expo-google-fonts/nunito';
+import * as Linking from 'expo-linking';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import type { ComponentType } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 
+import { startAuth, useAuth } from '@/data/auth';
 import { useFocusHydrated } from '@/data/focus';
 import { useStoreHydrated } from '@/data/store';
-import { SYNC_ENABLED } from '@/lib/config';
+import { startSync, stopSync } from '@/data/sync';
+import { createSessionFromUrl } from '@/lib/authLinks';
 import { colors, PHONE_WIDTH } from '@/theme';
 
-function LocalRoot() {
+startAuth();
+
+/** Sync runs while someone is logged in (after the saved data has loaded). */
+function useSyncFollowsLogin(storeReady: boolean) {
+  const userId = useAuth((s) => s.session?.user.id ?? null);
+  useEffect(() => {
+    if (!storeReady) return;
+    if (userId) startSync(userId);
+    else stopSync();
+  }, [storeReady, userId]);
+
+  // Phone: the magic link opens the app with the login in the link. (The web page reads it itself.)
+  const incomingUrl = Linking.useLinkingURL();
+  useEffect(() => {
+    if (Platform.OS !== 'web' && incomingUrl) void createSessionFromUrl(incomingUrl);
+  }, [incomingUrl]);
+}
+
+export default function RootLayout() {
   const [fontsLoaded] = useFonts({ Nunito_400Regular, Nunito_600SemiBold, Nunito_700Bold, Nunito_800ExtraBold });
   const storeReady = useStoreHydrated();
   const focusReady = useFocusHydrated();
+  const authReady = useAuth((s) => s.ready);
+  const authHydrated = useSyncExternalStore(useAuth.persist.onFinishHydration, useAuth.persist.hasHydrated);
+  useSyncFollowsLogin(storeReady);
 
-  const ready = fontsLoaded && storeReady && focusReady;
+  const ready = fontsLoaded && storeReady && focusReady && authReady && authHydrated;
 
   return (
     // On web, the app sits in a phone-wide column on a darker page, like the design.
@@ -27,6 +51,7 @@ function LocalRoot() {
             <StatusBar style="light" />
             <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
               <Stack.Screen name="(tabs)" />
+              <Stack.Screen name="login" options={{ animation: 'fade' }} />
               <Stack.Screen name="add-task" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
               <Stack.Screen name="welcome-guide" options={{ animation: 'fade' }} />
               <Stack.Screen name="welcome-back" options={{ animation: 'fade' }} />
@@ -49,9 +74,3 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
 });
-
-// Sync is paused: the Phase 0 sign-in + PowerSync root is only loaded when switched on,
-// so its Supabase/PowerSync code never runs in local mode.
-// eslint-disable-next-line @typescript-eslint/no-require-imports -- lazy load keeps sync code out of local mode
-const Root: ComponentType = SYNC_ENABLED ? require('@/sync/SyncRoot').default : LocalRoot;
-export default Root;

@@ -3,17 +3,20 @@
 // carrying the login tokens after "#". We read them and start the session.
 import * as Linking from 'expo-linking';
 
+import { Platform } from 'react-native';
+
 import { supabase } from './supabase';
 
-/** Where the magic link should send the phone back to. */
-export function phoneRedirectUrl(): string {
+/** Where the magic link sends you back to: this web page, or the app on the phone. */
+export function magicLinkRedirectUrl(): string {
+  if (Platform.OS === 'web' && typeof window !== 'undefined') return window.location.origin;
   return Linking.createURL('/');
 }
 
 /** If `url` is a magic-link return URL, sign in with its tokens. */
 export async function createSessionFromUrl(url: string): Promise<void> {
   const fragment = url.split('#')[1];
-  if (!fragment) return;
+  if (!fragment || !supabase) return;
   const params = new URLSearchParams(fragment);
 
   const errorDescription = params.get('error_description');

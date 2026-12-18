@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useShallow } from 'zustand/react/shallow';
 
 import { ProfilePhoto } from '@/components/ProfilePhoto';
+import { SyncCloud } from '@/components/SyncCloud';
 import { Card, ProgressBar, Screen } from '@/components/ui';
 import { dayKey, levelFor, useStore, type Task } from '@/data/store';
 import { colors, font, radius } from '@/theme';
@@ -77,6 +78,7 @@ export default function MeScreen() {
             {stage} · Level {level}
           </Text>
         </View>
+        <SyncCloud />
       </View>
 
       {/* Tiles */}
