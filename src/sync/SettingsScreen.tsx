@@ -3,7 +3,7 @@ import { Button, StyleSheet, Text, View } from 'react-native';
 import { isExpoGo } from '@/db/powersync';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/store/auth';
-import { theme } from '@/theme';
+import { theme } from '@/sync/legacyTheme';
 
 export default function SettingsScreen() {
   const email = useAuth((s) => s.session?.user.email);

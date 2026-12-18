@@ -1,0 +1,224 @@
+// Today (home tab): greeting, day progress with Mochi, up to 5 open tasks, Done today.
+import { router } from 'expo-router';
+import { Check, Plus, Star } from 'lucide-react-native';
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeIn, FadeOutRight, LinearTransition } from 'react-native-reanimated';
+import { useShallow } from 'zustand/react/shallow';
+
+import { MochiAvatar } from '@/components/MochiAvatar';
+import { ProfilePhoto } from '@/components/ProfilePhoto';
+import { StepsSheet } from '@/components/StepsSheet';
+import { TaskCard } from '@/components/TaskCard';
+import { Card, ProgressBar, Screen, Sheet } from '@/components/ui';
+import { MAX_TODAY, selectDoneToday, selectOpenToday, useStore } from '@/data/store';
+import { colors, font, radius, space } from '@/theme';
+
+const MOCHI_LINES = [
+  'Pick one small thing. That is enough to start.',
+  'Nice start! One down.',
+  'Look at you go. Halfway there.',
+  'Almost done. Rest is allowed too.',
+  'All done today. You did great!',
+];
+
+function greeting(hour = new Date().getHours()) {
+  if (hour < 12) return 'Good morning';
+  if (hour < 18) return 'Good afternoon';
+  return 'Good evening';
+}
+
+export default function TodayScreen() {
+  const name = useStore((s) => s.name);
+  const score = useStore((s) => s.score);
+  const open = useStore(useShallow(selectOpenToday)).slice(0, MAX_TODAY);
+  const done = useStore(useShallow(selectDoneToday));
+  const completeTask = useStore((s) => s.completeTask);
+  const undoTask = useStore((s) => s.undoTask);
+
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [stepsFor, setStepsFor] = useState<string | null>(null);
+  const [showDone, setShowDone] = useState(false);
+
+  const total = open.length + done.length;
+
+  return (
+    <Screen scroll contentStyle={styles.content}>
+      {/* 1. Header */}
+      <View style={styles.header}>
+        <Pressable onPress={() => setMenuOpen(true)} accessibilityRole="button" accessibilityLabel="Menu" style={styles.menu}>
+          <View style={[styles.menuLine, { width: 16 }]} />
+          <View style={[styles.menuLine, { width: 11 }]} />
+          <View style={[styles.menuLine, { width: 16 }]} />
+        </Pressable>
+        <ProfilePhoto size={52} />
+        <View style={styles.hello}>
+          <Text style={styles.greeting}>{greeting()}</Text>
+          <Text style={styles.name} numberOfLines={1}>
+            {name}
+          </Text>
+        </View>
+        <Pressable
+          onPress={() => router.navigate('/me')}
+          accessibilityRole="button"
+          accessibilityLabel={`Score ${score} points. Open Me`}
+          style={({ pressed }) => [styles.score, pressed && { opacity: 0.85 }]}
+        >
+          <Star size={18} color={colors.yellow} strokeWidth={2.2} />
+          <Text style={styles.scoreText}>{score}</Text>
+        </Pressable>
+      </View>
+
+      {/* 2. Today card */}
+      <Card big style={styles.todayCard}>
+        <View style={styles.rowBetween}>
+          <Text style={styles.h2}>Today</Text>
+          <Text style={styles.count}>
+            {done.length} of {total} done
+          </Text>
+        </View>
+        <ProgressBar kind="day" value={total ? done.length / total : 0} />
+        <View style={styles.mochiRow}>
+          <MochiAvatar size={26} circle={30} />
+          <Text style={styles.mochiLine}>
+            <Text style={styles.mochiName}>Mochi: </Text>
+            {MOCHI_LINES[Math.min(done.length, MOCHI_LINES.length - 1)]}
+          </Text>
+        </View>
+      </Card>
+
+      {/* 3. My tasks */}
+      <View style={styles.rowBetween}>
+        <Text style={styles.section}>My tasks</Text>
+        <Pressable
+          onPress={() => router.push('/add-task')}
+          accessibilityRole="button"
+          accessibilityLabel="Add task"
+          hitSlop={4}
+          style={({ pressed }) => [styles.addPill, pressed && { opacity: 0.85 }]}
+        >
+          <Plus size={16} color={colors.bg} strokeWidth={2.6} />
+          <Text style={styles.addText}>Add task</Text>
+        </Pressable>
+      </View>
+
+      {/* 4. Task cards */}
+      <View style={styles.list}>
+        {open.map((task) => (
+          <Animated.View key={task.id} entering={FadeIn.duration(200)} exiting={FadeOutRight.duration(250)} layout={LinearTransition.duration(250)}>
+            <TaskCard task={task} onComplete={() => completeTask(task.id)} onOpen={() => setStepsFor(task.id)} />
+          </Animated.View>
+        ))}
+        {open.length === 0 && done.length === 0 && (
+          <Text style={styles.empty}>Nothing here yet. Add one small thing.</Text>
+        )}
+      </View>
+
+      {/* 5. Done today */}
+      {done.length > 0 && (
+        <Animated.View layout={LinearTransition.duration(250)} style={styles.list}>
+          <Pressable
+            onPress={() => setShowDone((v) => !v)}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showDone }}
+            style={styles.doneRow}
+          >
+            <Text style={styles.doneLabel}>✓ {done.length} done today 💚</Text>
+            <Text style={styles.doneToggle}>{showDone ? 'hide' : 'tap to see'}</Text>
+          </Pressable>
+          {showDone &&
+            done.map((task) => (
+              <Animated.View key={task.id} entering={FadeIn.duration(200)} style={styles.doneItem}>
+                <Text style={styles.doneEmoji}>{task.emoji}</Text>
+                <Text style={styles.doneTitle} numberOfLines={1}>
+                  {task.title}
+                </Text>
+                <Pressable
+                  onPress={() => undoTask(task.id)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Undo ${task.title}`}
+                  hitSlop={6}
+                  style={styles.undo}
+                >
+                  <Check size={18} color={colors.bg} strokeWidth={3} />
+                </Pressable>
+              </Animated.View>
+            ))}
+        </Animated.View>
+      )}
+
+      <StepsSheet taskId={stepsFor} onClose={() => setStepsFor(null)} />
+      <Sheet visible={menuOpen} onClose={() => setMenuOpen(false)}>
+        <Text style={styles.sheetText}>More screens are coming soon 🌱</Text>
+      </Sheet>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  content: { gap: space.gap, paddingBottom: 110 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  menu: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', gap: 4 },
+  menuLine: { height: 2.5, borderRadius: 2, backgroundColor: colors.text, alignSelf: 'center' },
+  hello: { flex: 1 },
+  greeting: { fontFamily: font[600], fontSize: 13, color: colors.textMuted },
+  name: { fontFamily: font[800], fontSize: 20, color: colors.text },
+  score: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 44,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: radius.pill,
+    backgroundColor: colors.card,
+  },
+  scoreText: { fontFamily: font[800], fontSize: 16, color: colors.yellow },
+  todayCard: { gap: 12 },
+  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  h2: { fontFamily: font[800], fontSize: 18, color: colors.text },
+  count: { fontFamily: font[700], fontSize: 14, color: colors.textMuted },
+  mochiRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  mochiLine: { flex: 1, fontFamily: font[400], fontSize: 14, color: colors.textSoft },
+  mochiName: { fontFamily: font[800], color: colors.catOrange },
+  section: { fontFamily: font[800], fontSize: 16, color: colors.text },
+  addPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: 40,
+    paddingHorizontal: 16,
+    borderRadius: radius.pill,
+    backgroundColor: colors.yellow,
+  },
+  addText: { fontFamily: font[800], fontSize: 14, color: colors.bg },
+  list: { gap: 10 },
+  empty: { fontFamily: font[600], fontSize: 15, color: colors.textSoft, textAlign: 'center', paddingVertical: 12 },
+  doneRow: {
+    height: 44,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(123,211,137,0.4)',
+    backgroundColor: 'rgba(11,33,24,0.6)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+  },
+  doneLabel: { fontFamily: font[800], fontSize: 14, color: colors.green },
+  doneToggle: { fontFamily: font[600], fontSize: 13, color: colors.textMuted },
+  doneItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: 'rgba(123,211,137,0.10)',
+    borderRadius: 14,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+  },
+  doneEmoji: { fontSize: 18 },
+  doneTitle: { flex: 1, fontFamily: font[600], fontSize: 14, color: colors.textSoft },
+  undo: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' },
+  sheetText: { fontFamily: font[700], fontSize: 17, color: colors.text, textAlign: 'center', paddingVertical: 16 },
+});

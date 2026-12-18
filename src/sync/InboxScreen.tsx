@@ -4,7 +4,7 @@ import { SyncStatusLine } from '@/components/SyncStatusLine';
 import { addTask, MAX_TITLE_LENGTH, useInboxTasks } from '@/db/queries/tasks';
 import { useAuth } from '@/store/auth';
 import { useUi } from '@/store/ui';
-import { theme } from '@/theme';
+import { theme } from '@/sync/legacyTheme';
 
 export default function InboxScreen() {
   const userId = useAuth((s) => s.session?.user.id);

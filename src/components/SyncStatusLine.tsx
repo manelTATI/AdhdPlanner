@@ -2,7 +2,7 @@
 import { useStatus } from '@powersync/react';
 import { Text } from 'react-native';
 
-import { theme } from '@/theme';
+import { theme } from '@/sync/legacyTheme';
 
 export function SyncStatusLine() {
   const status = useStatus();

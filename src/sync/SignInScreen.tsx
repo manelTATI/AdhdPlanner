@@ -6,7 +6,7 @@ import { Button, Platform, StyleSheet, Text, TextInput, View } from 'react-nativ
 
 import { phoneRedirectUrl } from '@/lib/authLinks';
 import { supabase } from '@/lib/supabase';
-import { theme } from '@/theme';
+import { theme } from '@/sync/legacyTheme';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
