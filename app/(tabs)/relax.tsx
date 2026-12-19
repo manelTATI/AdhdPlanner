@@ -1,9 +1,9 @@
 // Relax: a guided breathing bubble, gentle yoga, and "How do you feel now?".
 import { router } from 'expo-router';
 import { Play } from 'lucide-react-native';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useId, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { useReducedMotion } from 'react-native-reanimated';
 import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 
 import { TAB_SCROLL_BOTTOM } from '@/components/MiniPlayer';
@@ -11,6 +11,7 @@ import { Chip, PrimaryButton, Screen, Sheet } from '@/components/ui';
 import { breathAt, LENGTHS, MOODS, PATTERNS, PHASE_LABEL, useRelaxSettings, YOGA, type BreathPhase } from '@/data/relax';
 import { dayKey, useStore } from '@/data/store';
 import { celebrate, stepTick } from '@/lib/feedback';
+import { useAwake } from '@/lib/useAwake';
 import { colors, font } from '@/theme';
 
 export default function RelaxScreen() {
@@ -69,6 +70,24 @@ export default function RelaxScreen() {
 
 const SCALE: Record<BreathPhase, number> = { in: 1, hold: 1, out: 0.62 };
 const IDLE_SCALE = 0.75;
+const BUBBLE = 190;
+
+/** The green ball itself. It never changes, so it is drawn once and only scaled. */
+const Ball = memo(function Ball() {
+  const id = `ball${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
+  return (
+    <Svg width={BUBBLE} height={BUBBLE}>
+      <Defs>
+        <RadialGradient id={id} cx="35%" cy="30%" r="75%" fx="35%" fy="30%">
+          <Stop offset="0" stopColor="#A8E8B4" />
+          <Stop offset="0.55" stopColor="#4E9F68" />
+          <Stop offset="1" stopColor="#1E4A37" />
+        </RadialGradient>
+      </Defs>
+      <Circle cx={BUBBLE / 2} cy={BUBBLE / 2} r={BUBBLE / 2} fill={`url(#${id})`} />
+    </Svg>
+  );
+});
 
 function BreathingCard() {
   const { minutes, pattern } = useRelaxSettings();
@@ -77,79 +96,77 @@ function BreathingCard() {
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [finished, setFinished] = useState(false);
-  const scale = useSharedValue(IDLE_SCALE);
-  const lastPhase = useRef<BreathPhase | null>(null);
 
   const running = startedAt != null;
+  useAwake(running);
   const total = minutes * 60_000;
   const elapsed = running ? Math.max(0, Math.min(now - startedAt, total - 1)) : 0;
   const { phase, secondsLeft } = breathAt(pattern, elapsed);
 
+  // Wake up exactly on each second, so the words, the number and the bubble change together.
   useEffect(() => {
     if (startedAt == null) return;
-    const id = setInterval(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const plan = () => {
+      timer = setTimeout(tick, 1000 - ((Date.now() - startedAt) % 1000) + 4);
+    };
+    const tick = () => {
       const t = Date.now();
-      if (t - startedAt < total) return setNow(t);
+      if (t - startedAt < total) {
+        setNow(t);
+        return plan();
+      }
       // Time is up: a win.
       setStartedAt(null);
       setFinished(true);
       celebrate();
       addRelaxWin(minutes);
-    }, 200);
-    return () => clearInterval(id);
+    };
+    plan();
+    return () => clearTimeout(timer);
   }, [startedAt, total, minutes, addRelaxWin]);
 
-  // Each new phase: a light buzz, and the bubble grows, holds or shrinks over that phase.
+  // A light buzz on each new phase.
   useEffect(() => {
-    if (!running) {
-      lastPhase.current = null;
-      scale.set(withTiming(IDLE_SCALE, { duration: 400 }));
-      return;
-    }
-    if (phase === lastPhase.current) return;
-    lastPhase.current = phase;
-    stepTick();
-    if (reduceMotion) return;
-    const p = PATTERNS[pattern];
-    const seconds = phase === 'in' ? p.inhale : phase === 'hold' ? p.hold : p.exhale;
-    scale.set(withTiming(SCALE[phase], { duration: seconds * 1000, easing: Easing.inOut(Easing.ease) }));
-  }, [running, phase, pattern, reduceMotion, scale]);
+    if (running) stepTick();
+  }, [running, phase]);
 
-  const bubble = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
+  // The bubble glides to its new size over the whole phase.
+  const p = PATTERNS[pattern];
+  const seconds = phase === 'in' ? p.inhale : phase === 'hold' ? p.hold : p.exhale;
+  const scale = running && !reduceMotion ? SCALE[phase] : IDLE_SCALE;
+  const glide = {
+    transitionProperty: 'transform',
+    transitionDuration: running ? seconds * 1000 : 400,
+    transitionTimingFunction: 'ease-in-out',
+  } as const;
 
   const start = () => {
+    const t = Date.now();
     setFinished(false);
-    setNow(Date.now());
-    setStartedAt(Date.now());
+    setNow(t);
+    setStartedAt(t);
   };
+
+  const leftSeconds = Math.ceil((total - elapsed) / 1000);
 
   return (
     <View style={styles.breathCard}>
-      <View style={styles.bubbleBox} accessibilityLiveRegion="polite">
-        <Animated.View style={[styles.bubble, bubble]}>
-          <Svg width={150} height={150} style={StyleSheet.absoluteFill}>
-            <Defs>
-              <RadialGradient id="bubble" cx="35%" cy="30%" r="75%" fx="35%" fy="30%">
-                <Stop offset="0" stopColor="#A8E8B4" />
-                <Stop offset="0.55" stopColor="#4E9F68" />
-                <Stop offset="1" stopColor="#1E4A37" />
-              </RadialGradient>
-            </Defs>
-            <Circle cx={75} cy={75} r={75} fill="url(#bubble)" />
-          </Svg>
-          {running ? (
-            <>
-              <Text style={styles.phase}>{PHASE_LABEL[phase]}</Text>
-              <Text style={styles.count}>{secondsLeft}</Text>
-            </>
-          ) : (
-            <>
-              <Text style={styles.phase}>Ready?</Text>
-              <Text style={styles.count}>🌿</Text>
-            </>
-          )}
+      <View style={styles.bubbleBox}>
+        <Animated.View style={[styles.halo, glide, { transform: [{ scale: scale * 1.14 }] }]} />
+        <Animated.View style={[styles.bubble, glide, { transform: [{ scale }] }]}>
+          <Ball />
         </Animated.View>
+        <Text style={styles.phase} accessibilityLiveRegion="polite">
+          {running ? PHASE_LABEL[phase] : 'Ready?'}
+        </Text>
+        <Text style={styles.count}>{running ? secondsLeft : '🌿'}</Text>
       </View>
+      {running && (
+        <Text style={styles.timeLeft}>
+          {Math.floor(leftSeconds / 60)}:{String(leftSeconds % 60).padStart(2, '0')} left
+        </Text>
+      )}
       {finished && <Text style={styles.done}>Nice, you took a pause 💚</Text>}
       <PrimaryButton title={running ? 'Stop' : 'Start breathing'} onPress={running ? () => setStartedAt(null) : start} style={styles.fullWidth} />
     </View>
@@ -229,15 +246,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
   },
-  bubbleBox: { width: 150, height: 150, alignItems: 'center', justifyContent: 'center' },
-  bubble: {
-    width: 150,
-    height: 150,
-    borderRadius: 75,
-    alignItems: 'center',
-    justifyContent: 'center',
-    boxShadow: '0px 0px 40px rgba(123,211,137,0.45)',
+  bubbleBox: { width: 220, height: 220, alignItems: 'center', justifyContent: 'center' },
+  bubble: { position: 'absolute', left: 15, top: 15, width: BUBBLE, height: BUBBLE },
+  // A soft ring of light. Cheaper to move than a blurred shadow.
+  halo: {
+    position: 'absolute',
+    left: 15,
+    top: 15,
+    width: BUBBLE,
+    height: BUBBLE,
+    borderRadius: BUBBLE / 2,
+    backgroundColor: 'rgba(123,211,137,0.16)',
   },
+  timeLeft: { fontFamily: font[700], fontSize: 14, color: colors.textSoft, fontVariant: ['tabular-nums'] },
   phase: { fontFamily: font[800], fontSize: 17, color: '#0F2A1F' },
   count: { fontFamily: font[800], fontSize: 28, color: '#0F2A1F', fontVariant: ['tabular-nums'] },
   done: { fontFamily: font[800], fontSize: 16, color: colors.green, textAlign: 'center' },

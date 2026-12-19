@@ -1,33 +1,39 @@
 // The soft moving layer behind every dark screen: 3 glowing spheres that float,
 // 3 rising sparks and two swaying hills. Not touchable, hidden from screen readers.
 // With "Reduce motion" on, nothing moves.
-import { useEffect, useId } from 'react';
+//
+// These are CSS-style animations: the browser or phone runs them by itself, without our code working on
+// every frame. They pause on screens you are not looking at (tabs stay alive in the background).
+import { useIsFocused } from 'expo-router';
+import { memo, useId } from 'react';
 import { StyleSheet, View, type ViewStyle } from 'react-native';
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withDelay,
-  withRepeat,
-  withTiming,
-} from 'react-native-reanimated';
+import Animated, { useReducedMotion } from 'react-native-reanimated';
 import Svg, { Circle, Defs, Path, RadialGradient, Stop } from 'react-native-svg';
 
 import { colors } from '@/theme';
 
-const ease = Easing.inOut(Easing.ease);
-
-/** 0 → 1 → 0 forever (one way takes `ms`), unless reduce motion is on. */
-function useLoop(ms: number, delay = 0) {
+/** There and back forever (one way takes `ms`), unless reduce motion is on. */
+function useLoop(frames: { from: ViewStyle; to: ViewStyle }, ms: number, delay = 0) {
   const reduceMotion = useReducedMotion();
-  const t = useSharedValue(0);
-  useEffect(() => {
-    if (reduceMotion) return;
-    t.value = withDelay(delay, withRepeat(withTiming(1, { duration: ms, easing: ease }), -1, true));
-  }, [delay, ms, reduceMotion, t]);
-  return t;
+  const focused = useIsFocused();
+  if (reduceMotion) return frames.from;
+  return {
+    animationName: frames,
+    animationDuration: ms,
+    animationDelay: delay,
+    animationIterationCount: 'infinite',
+    animationDirection: 'alternate',
+    animationTimingFunction: 'ease-in-out',
+    animationPlayState: focused ? 'running' : 'paused',
+  } as const;
 }
+
+const FLOAT = {
+  from: { transform: [{ translateX: 0 }, { translateY: 0 }, { scale: 1 }] },
+  to: { transform: [{ translateX: 28 }, { translateY: -46 }, { scale: 1.15 }] },
+};
+const RISE = { from: { opacity: 1, transform: [{ translateY: 0 }] }, to: { opacity: 0.3, transform: [{ translateY: -60 }] } };
+const SWAY = { from: { transform: [{ translateX: -18 }] }, to: { transform: [{ translateX: 18 }] } };
 
 const SPHERE_COOL = ['rgba(170,240,180,0.55)', 'rgba(60,140,95,0.28)'] as const;
 const SPHERE_WARM = ['rgba(255,225,140,0.5)', 'rgba(245,200,76,0.14)'] as const;
@@ -35,10 +41,7 @@ const SPHERE_WARM = ['rgba(255,225,140,0.5)', 'rgba(245,200,76,0.14)'] as const;
 function Sphere({ size, pos, stops, ms }: { size: number; pos: ViewStyle; stops: readonly [string, string]; ms: number }) {
   // Gradient ids are page-wide on web, so each sphere on each screen needs its own.
   const id = `sphere${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
-  const t = useLoop(ms);
-  const style = useAnimatedStyle(() => ({
-    transform: [{ translateX: t.value * 28 }, { translateY: t.value * -46 }, { scale: 1 + t.value * 0.15 }],
-  }));
+  const style = useLoop(FLOAT, ms);
   return (
     <Animated.View style={[{ position: 'absolute', width: size, height: size }, pos, style]}>
       <Svg width={size} height={size}>
@@ -56,14 +59,12 @@ function Sphere({ size, pos, stops, ms }: { size: number; pos: ViewStyle; stops:
 }
 
 function Spark({ left, top, delay }: { left: number; top: number; delay: number }) {
-  const t = useLoop(3500, delay);
-  const style = useAnimatedStyle(() => ({ opacity: 1 - t.value * 0.7, transform: [{ translateY: t.value * -60 }] }));
+  const style = useLoop(RISE, 3500, delay);
   return <Animated.View style={[styles.spark, { left, top }, style]} />;
 }
 
 function Hills() {
-  const t = useLoop(4500);
-  const style = useAnimatedStyle(() => ({ transform: [{ translateX: -18 + t.value * 36 }] }));
+  const style = useLoop(SWAY, 4500);
   return (
     <Animated.View style={[styles.hills, style]}>
       <Svg width="100%" height={170} viewBox="0 0 430 160" preserveAspectRatio="none">
@@ -74,7 +75,7 @@ function Hills() {
   );
 }
 
-export function MovingBackground() {
+export const MovingBackground = memo(function MovingBackground() {
   return (
     <View style={styles.layer} pointerEvents="none" aria-hidden importantForAccessibility="no-hide-descendants">
       <Sphere size={300} pos={{ left: -90, top: 40 }} stops={SPHERE_COOL} ms={13000} />
@@ -86,7 +87,7 @@ export function MovingBackground() {
       <Hills />
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   layer: { ...StyleSheet.absoluteFill, overflow: 'hidden', backgroundColor: colors.bg },

@@ -50,7 +50,12 @@ export const MOODS: { kind: MoodKind; emoji: string; label: string }[] = [
   { kind: 'calm', emoji: '😌', label: 'Calm' },
 ];
 
-export type YogaStep = { text: string; seconds: number };
+/** How Mochi moves to show a step (see StretchGuide). */
+export type StretchMove =
+  | 'breathe' | 'sitBack' | 'fold' | 'reach' | 'foldBreathe' | 'rise'
+  | 'roll' | 'rollBack' | 'tiltRight' | 'tiltLeft' | 'nod'
+  | 'restLegs' | 'restBelly' | 'restArms' | 'restFace' | 'restAll';
+export type YogaStep = { text: string; seconds: number; move: StretchMove };
 export type Yoga = { id: string; emoji: string; name: string; line: string; steps: YogaStep[] };
 
 /** Short, gentle routines. Every step can be skipped with Next. */
@@ -61,12 +66,12 @@ export const YOGA: Yoga[] = [
     name: "Child's pose",
     line: '2 min · calms a busy mind',
     steps: [
-      { text: 'Kneel on the floor or your bed. Knees a little apart.', seconds: 15 },
-      { text: 'Sit back gently on your heels.', seconds: 15 },
-      { text: 'Fold forward and rest your forehead down. Use a pillow if you like.', seconds: 20 },
-      { text: 'Stretch your arms forward, or rest them by your sides.', seconds: 25 },
-      { text: 'Breathe slowly into your back. Let your shoulders soften.', seconds: 30 },
-      { text: 'Slowly walk your hands back and sit up. Nice.', seconds: 15 },
+      { text: 'Kneel on the floor or your bed. Knees a little apart.', seconds: 15, move: 'breathe' },
+      { text: 'Sit back gently on your heels.', seconds: 15, move: 'sitBack' },
+      { text: 'Fold forward and rest your forehead down. Use a pillow if you like.', seconds: 20, move: 'fold' },
+      { text: 'Stretch your arms forward, or rest them by your sides.', seconds: 25, move: 'reach' },
+      { text: 'Breathe slowly into your back. Let your shoulders soften.', seconds: 30, move: 'foldBreathe' },
+      { text: 'Slowly walk your hands back and sit up. Nice.', seconds: 15, move: 'rise' },
     ],
   },
   {
@@ -75,12 +80,12 @@ export const YOGA: Yoga[] = [
     name: 'Neck and shoulder rolls',
     line: '3 min · after studying',
     steps: [
-      { text: 'Sit tall, feet flat on the floor. Let your arms hang loose.', seconds: 20 },
-      { text: 'Roll your shoulders up, back and down. Slow circles.', seconds: 40 },
-      { text: 'Now roll them the other way.', seconds: 40 },
-      { text: 'Tip your right ear gently towards your right shoulder. Breathe.', seconds: 30 },
-      { text: 'Now your left ear towards your left shoulder.', seconds: 30 },
-      { text: 'Look down softly, chin towards your chest, then slowly lift your head.', seconds: 20 },
+      { text: 'Sit tall, feet flat on the floor. Let your arms hang loose.', seconds: 20, move: 'breathe' },
+      { text: 'Roll your shoulders up, back and down. Slow circles.', seconds: 40, move: 'rollBack' },
+      { text: 'Now roll them the other way.', seconds: 40, move: 'roll' },
+      { text: 'Tip your right ear gently towards your right shoulder. Breathe.', seconds: 30, move: 'tiltRight' },
+      { text: 'Now your left ear towards your left shoulder.', seconds: 30, move: 'tiltLeft' },
+      { text: 'Look down softly, chin towards your chest, then slowly lift your head.', seconds: 20, move: 'nod' },
     ],
   },
   {
@@ -89,12 +94,12 @@ export const YOGA: Yoga[] = [
     name: 'Body scan for sleep',
     line: '5 min · lying down',
     steps: [
-      { text: 'Lie on your back. Arms by your sides. Close your eyes if you like.', seconds: 40 },
-      { text: 'Notice your feet and legs. Let them feel heavy.', seconds: 50 },
-      { text: 'Notice your belly rising and falling. No need to change anything.', seconds: 50 },
-      { text: 'Let your hands, arms and shoulders go soft.', seconds: 50 },
-      { text: 'Relax your jaw, your eyes and your forehead.', seconds: 50 },
-      { text: 'Rest here. Your whole body is heavy and calm.', seconds: 60 },
+      { text: 'Lie on your back. Arms by your sides. Close your eyes if you like.', seconds: 40, move: 'restAll' },
+      { text: 'Notice your feet and legs. Let them feel heavy.', seconds: 50, move: 'restLegs' },
+      { text: 'Notice your belly rising and falling. No need to change anything.', seconds: 50, move: 'restBelly' },
+      { text: 'Let your hands, arms and shoulders go soft.', seconds: 50, move: 'restArms' },
+      { text: 'Relax your jaw, your eyes and your forehead.', seconds: 50, move: 'restFace' },
+      { text: 'Rest here. Your whole body is heavy and calm.', seconds: 60, move: 'restAll' },
     ],
   },
 ];
