@@ -9,12 +9,14 @@ import { Platform, StyleSheet, View } from 'react-native';
 
 import { startAuth, useAuth } from '@/data/auth';
 import { useFocusHydrated } from '@/data/focus';
+import { startNudges } from '@/data/nudgeScheduler';
 import { useStoreHydrated } from '@/data/store';
 import { startSync, stopSync } from '@/data/sync';
 import { createSessionFromUrl } from '@/lib/authLinks';
 import { colors, PHONE_WIDTH } from '@/theme';
 
 startAuth();
+void startNudges(); // plans Mochi's nudges once the saved data has loaded; never asks for permission
 
 /** Sync runs while someone is logged in (after the saved data has loaded). */
 function useSyncFollowsLogin(storeReady: boolean) {

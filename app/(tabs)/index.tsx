@@ -1,6 +1,6 @@
 // Today (home tab): greeting, day progress with Mochi, up to 5 open tasks, Done today.
 import { router } from 'expo-router';
-import { Check, Plus, Star } from 'lucide-react-native';
+import { Bell, Check, Plus, Star } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeOutRight, LinearTransition } from 'react-native-reanimated';
@@ -12,6 +12,7 @@ import { openMenu } from '@/components/SideMenu';
 import { StepsSheet } from '@/components/StepsSheet';
 import { TaskCard } from '@/components/TaskCard';
 import { Card, ProgressBar, Screen } from '@/components/ui';
+import { useHasNewNudge } from '@/data/nudges';
 import { MAX_TODAY, selectDoneToday, selectOpenToday, useStore } from '@/data/store';
 import { colors, font, radius, space } from '@/theme';
 
@@ -35,6 +36,7 @@ export default function TodayScreen() {
   const open = useStore(useShallow(selectOpenToday)).slice(0, MAX_TODAY);
   const done = useStore(useShallow(selectDoneToday));
   const completeTask = useStore((s) => s.completeTask);
+  const hasNewNudge = useHasNewNudge();
   const undoTask = useStore((s) => s.undoTask);
 
   const [stepsFor, setStepsFor] = useState<string | null>(null);
@@ -53,11 +55,22 @@ export default function TodayScreen() {
         </Pressable>
         <ProfilePhoto size={52} />
         <View style={styles.hello}>
-          <Text style={styles.greeting}>{greeting()}</Text>
+          <Text style={styles.greeting} numberOfLines={1}>
+            {greeting()}
+          </Text>
           <Text style={styles.name} numberOfLines={1}>
             {name}
           </Text>
         </View>
+        <Pressable
+          onPress={() => router.navigate('/nudges')}
+          accessibilityRole="button"
+          accessibilityLabel={hasNewNudge ? "Mochi's nudges, something new" : "Mochi's nudges"}
+          style={({ pressed }) => [styles.bell, pressed && { opacity: 0.85 }]}
+        >
+          <Bell size={22} color={colors.text} strokeWidth={2.2} />
+          {hasNewNudge && <View style={styles.bellDot} />}
+        </Pressable>
         <Pressable
           onPress={() => router.navigate('/me')}
           accessibilityRole="button"
@@ -156,6 +169,9 @@ const styles = StyleSheet.create({
   content: { gap: space.gap, paddingBottom: 170 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   menu: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', gap: 4 },
+  // Negative margins: the 44 px tap area overlaps the gaps, so the greeting keeps its room.
+  bell: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginLeft: -8, marginRight: -6 },
+  bellDot: { position: 'absolute', top: 9, right: 10, width: 8, height: 8, borderRadius: 4, backgroundColor: colors.catOrange },
   menuLine: { height: 2.5, borderRadius: 2, backgroundColor: colors.text, alignSelf: 'center' },
   hello: { flex: 1 },
   greeting: { fontFamily: font[600], fontSize: 13, color: colors.textMuted },

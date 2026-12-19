@@ -19,10 +19,11 @@ export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTab
   return (
     <View style={[styles.bar, { height: tabBarHeight(insets.bottom), paddingBottom: Math.max(10, insets.bottom) }]}>
       {state.routes.map((route, index) => {
+        if (!ICONS[route.name]) return null; // hidden screens such as Nudges
         const active = state.index === index;
         const { options } = descriptors[route.key];
         const label = options.title ?? route.name;
-        const Icon = ICONS[route.name] ?? ListChecks;
+        const Icon = ICONS[route.name];
         const color = active ? colors.yellow : colors.textMuted;
         return (
           <Pressable

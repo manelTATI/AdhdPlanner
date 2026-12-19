@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { create } from 'zustand';
 
+import { useHasNewNudge } from '@/data/nudges';
 import { levelFor, useStore } from '@/data/store';
 import { colors, font } from '@/theme';
 
@@ -28,7 +29,7 @@ const ROWS: Row[] = [
   { label: 'Today', icon: ListChecks, to: '/' },
   { label: 'Brain dump', icon: Lightbulb, to: '/brain-dump' },
   { label: 'Focus', icon: Timer, to: '/focus' },
-  { label: "Mochi's nudges", icon: Bell, badge: 'NEW', soonText: "Mochi's gentle nudges are on their way 🐾" },
+  { label: "Mochi's nudges", icon: Bell, to: '/nudges', badge: 'NEW' },
   { label: 'Relax and yoga', icon: Leaf, badge: 'soon' },
   { label: 'Quests', icon: Flag, badge: 'soon' },
   { label: 'Wishlist', icon: Gift, badge: 'soon' },
@@ -44,6 +45,7 @@ export function SideMenu() {
   const insets = useSafeAreaInsets();
   const reduceMotion = useReducedMotion();
   const progress = useSharedValue(0);
+  const hasNewNudge = useHasNewNudge();
 
   // Stay on screen while the closing animation plays.
   if (open && !mounted) setMounted(true);
@@ -102,7 +104,7 @@ export function SideMenu() {
           <MenuTop onPress={() => go(ROWS[7])} />
           <View style={styles.rows}>
             {ROWS.map((row) => (
-              <MenuRow key={row.label} row={row} onPress={() => go(row)} />
+              <MenuRow key={row.label} row={row.to === '/nudges' ? { ...row, dot: hasNewNudge } : row} onPress={() => go(row)} />
             ))}
           </View>
           <Text style={styles.footer}>Made with 💚 for busy brains</Text>
