@@ -39,9 +39,10 @@ export default function BrainDumpScreen() {
   const napping = useChatUi((s) => s.napping);
   const keyboard = useKeyboardHeight();
 
-  // Above the mini player and tab bar; above the keyboard while typing.
-  const restBottom = tabBarHeight(insets.bottom) + 10 + 60 + 10;
-  const bottom = keyboard > 0 ? keyboard + 8 : restBottom;
+  // Tab screens already end above the tab bar: leave room for the mini player (10 + 60) and a gap.
+  // While typing, sit just above the keyboard (it covers the tab bar too).
+  const restBottom = 10 + 60 + 10;
+  const bottom = keyboard > 0 ? Math.max(8, keyboard - tabBarHeight(insets.bottom) + 8) : restBottom;
 
   useEffect(() => {
     void answer(); // anything left waiting from last time

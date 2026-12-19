@@ -1,7 +1,7 @@
 // Today (home tab): greeting, day progress with Mochi, up to 5 open tasks, Done today.
 import { router } from 'expo-router';
 import { Bell, Check, Plus, Star } from 'lucide-react-native';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeOutRight, LinearTransition } from 'react-native-reanimated';
 import { useShallow } from 'zustand/react/shallow';
@@ -9,6 +9,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { MochiAvatar } from '@/components/MochiAvatar';
 import { ProfilePhoto } from '@/components/ProfilePhoto';
 import { openMenu } from '@/components/SideMenu';
+import { useStartSheet } from '@/components/StartSheet';
 import { StepsSheet } from '@/components/StepsSheet';
 import { TaskCard } from '@/components/TaskCard';
 import { Card, ProgressBar, Screen } from '@/components/ui';
@@ -41,6 +42,8 @@ export default function TodayScreen() {
 
   const [stepsFor, setStepsFor] = useState<string | null>(null);
   const [showDone, setShowDone] = useState(false);
+  const start = useStartSheet();
+  const cheering = useCheering();
 
   const total = open.length + done.length;
 
@@ -92,13 +95,23 @@ export default function TodayScreen() {
         </View>
         <ProgressBar kind="day" value={total ? done.length / total : 0} />
         <View style={styles.mochiRow}>
-          <MochiAvatar size={26} circle={30} />
+          <MochiAvatar size={26} circle={30} mood={cheering ? 'cheering' : 'normal'} />
           <Text style={styles.mochiLine}>
             <Text style={styles.mochiName}>Mochi: </Text>
-            {MOCHI_LINES[Math.min(done.length, MOCHI_LINES.length - 1)]}
+            {open.length === 0 && done.length > 0 ? MOCHI_LINES[4] : MOCHI_LINES[Math.min(done.length, 3)]}
           </Text>
         </View>
       </Card>
+      {open.length > 0 && (
+        <Pressable
+          onPress={start.open}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.startPill, pressed && { opacity: 0.85 }]}
+        >
+          <MochiAvatar size={20} circle={24} />
+          <Text style={styles.startText}>Where do I start?</Text>
+        </Pressable>
+      )}
 
       {/* 3. My tasks */}
       <View style={styles.rowBetween}>
@@ -161,8 +174,29 @@ export default function TodayScreen() {
       )}
 
       <StepsSheet taskId={stepsFor} onClose={() => setStepsFor(null)} />
+      {start.sheet}
     </Screen>
   );
+}
+
+/** True for a few seconds after each new win, so Mochi cheers. */
+function useCheering() {
+  const [cheering, setCheering] = useState(false);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const stop = useStore.subscribe((s, prev) => {
+      if (s.points.length > prev.points.length) {
+        setCheering(true);
+        clearTimeout(timer);
+        timer = setTimeout(() => setCheering(false), 3500);
+      }
+    });
+    return () => {
+      stop();
+      clearTimeout(timer);
+    };
+  }, []);
+  return cheering;
 }
 
 const styles = StyleSheet.create({
@@ -188,6 +222,20 @@ const styles = StyleSheet.create({
   },
   scoreText: { fontFamily: font[800], fontSize: 16, color: colors.yellow },
   todayCard: { gap: 12 },
+  startPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'center',
+    gap: 8,
+    height: 44,
+    paddingLeft: 10,
+    paddingRight: 18,
+    borderRadius: radius.pill,
+    borderWidth: 2,
+    borderColor: colors.line,
+    marginTop: -6,
+  },
+  startText: { fontFamily: font[800], fontSize: 14, color: colors.text },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   h2: { fontFamily: font[800], fontSize: 18, color: colors.text },
   count: { fontFamily: font[700], fontSize: 14, color: colors.textMuted },

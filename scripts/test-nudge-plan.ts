@@ -65,4 +65,18 @@ assert.equal(
   0,
 );
 
+// Yoga: only after 60+ focus minutes today, a few minutes later, never within 2 hours of another nudge.
+const studied = { ...base, now: at('2026-12-19', '13:00'), given: [{ kind: 'start' as const, at: at('2026-12-19', '11:00') }] };
+assert.deepEqual(fmt(today(planNudges({ ...studied, focusMinutesToday: 65 }))), ['13:05 yoga', '19:30 wins']);
+assert.ok(!planNudges({ ...studied, focusMinutesToday: 30 }).some((n) => n.kind === 'yoga'));
+// Never during Focus: waits until the round is over.
+assert.equal(fmt(today(planNudges({ ...studied, focusMinutesToday: 65, focusUntil: at('2026-12-19', '13:30') })))[0], '13:35 yoga');
+// Counts towards the daily limit.
+assert.ok(!planNudges({ ...studied, focusMinutesToday: 65, settings: { ...base.settings, frequency: 'rarely' } }).some((n) => n.kind === 'yoga'));
+// Quiet hours: no yoga.
+assert.ok(!planNudges({ ...base, now: at('2026-12-19', '21:58'), focusMinutesToday: 70 }).some((n) => n.kind === 'yoga'));
+// Once a day, and only today (not planned for tomorrow).
+assert.ok(!planNudges({ ...studied, focusMinutesToday: 65, given: [...studied.given, { kind: 'yoga', at: at('2026-12-19', '12:50') }] }).some((n) => n.kind === 'yoga'));
+assert.equal(planNudges({ ...studied, focusMinutesToday: 65 }).filter((n) => n.kind === 'yoga').length, 1);
+
 console.log('All nudge plan checks passed');

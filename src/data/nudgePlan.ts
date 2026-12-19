@@ -5,7 +5,7 @@ import type { NudgeSettings } from '@/data/store';
 const dayKey = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-export type NudgeKind = 'start' | 'water' | 'wins';
+export type NudgeKind = 'start' | 'water' | 'wins' | 'yoga';
 
 export type Wins = { days: number; tasks: number };
 
@@ -13,8 +13,16 @@ export const NUDGES: Record<NudgeKind, { emoji: string; title: string; action: s
   start: { emoji: '📚', title: "Let's start working?", action: "Let's go", hour: 11, minute: 0 }, // late morning
   water: { emoji: '💧', title: 'Sip some water', action: 'Done', hour: 15, minute: 0 }, // afternoon
   wins: { emoji: '🎉', title: 'Look what you did', action: 'See wins', hour: 19, minute: 30 }, // evening
+  // Not at a set time: only after 60+ focus minutes in a day (hour/minute unused).
+  yoga: { emoji: '🧘', title: 'Time for a little yoga', action: 'Stretch', hour: 0, minute: 0 },
 };
+/** The nudges that come at a set time of day. */
 export const NUDGE_ORDER: NudgeKind[] = ['start', 'water', 'wins'];
+const ALL_KINDS: NudgeKind[] = [...NUDGE_ORDER, 'yoga'];
+/** Focus minutes in a day before the yoga nudge may come. */
+export const YOGA_AFTER_MINUTES = 60;
+/** The yoga nudge comes this long after you pass 60 minutes (or after the Focus round ends). */
+const YOGA_DELAY_MS = 5 * 60_000;
 
 export const LATER_MS = 30 * 60_000;
 const GAP_MS = 2 * 60 * 60_000;
@@ -24,6 +32,7 @@ export const DAILY_LIMIT: Record<NudgeSettings['frequency'], number> = { rarely:
 export function nudgeMessage(kind: NudgeKind, wins: Wins) {
   if (kind === 'start') return 'Just open your notes. That is step one, and it counts.';
   if (kind === 'water') return 'A few sips, then back to it. No tracking needed.';
+  if (kind === 'yoga') return 'You studied a lot. 2 minutes of stretching, with me?';
   return `${wins.days} ${wins.days === 1 ? 'day' : 'days'}, ${wins.tasks} ${wins.tasks === 1 ? 'task' : 'tasks'}. You're doing great!`;
 }
 
@@ -57,6 +66,8 @@ export type PlanInput = {
   /** Nudges already given (their time has passed). */
   given: PlannedNudge[];
   snoozedUntil: Partial<Record<NudgeKind, number>>;
+  /** Minutes focused today (for the yoga nudge). */
+  focusMinutesToday?: number;
 };
 
 /** The nudges still to come today and tomorrow, following all the rules. */
@@ -73,7 +84,7 @@ export function planNudges(p: PlanInput): PlannedNudge[] {
   const out: PlannedNudge[] = [];
 
   // Asked again after "Later": keep them (they don't count as new nudges).
-  for (const kind of NUDGE_ORDER) {
+  for (const kind of ALL_KINDS) {
     const until = p.snoozedUntil[kind];
     if (until == null || until <= p.now - 60_000) continue;
     const at = okTime(Math.max(until, p.now + 1000));
@@ -89,6 +100,26 @@ export function planNudges(p: PlanInput): PlannedNudge[] {
     const givenToday = p.given.filter((n) => sameDay(n) && !n.again);
     let left = limit - givenToday.length;
     const taken = [...p.given.filter(sameDay), ...out.filter(sameDay)].map((n) => n.at);
+
+    // Yoga: today only, after 60+ focus minutes; counts towards the daily limit like the others.
+    const yogaSnoozed = p.snoozedUntil.yoga != null && p.snoozedUntil.yoga > p.now - 60_000;
+    if (
+      offset === 0 &&
+      left > 0 &&
+      (p.focusMinutesToday ?? 0) >= YOGA_AFTER_MINUTES &&
+      !givenToday.some((n) => n.kind === 'yoga') &&
+      !yogaSnoozed
+    ) {
+      // Soon, but never within 2 hours of another nudge.
+      let want = p.now + YOGA_DELAY_MS;
+      for (const t of [...taken].sort((a, b) => a - b)) if (Math.abs(t - want) < GAP_MS) want = t + GAP_MS;
+      const at = okTime(want);
+      if (at != null && dayKey(new Date(at)) === key && !taken.some((t) => Math.abs(t - at) < GAP_MS)) {
+        out.push({ kind: 'yoga', at });
+        taken.push(at);
+        left -= 1;
+      }
+    }
 
     for (const kind of NUDGE_ORDER) {
       if (left <= 0) break;

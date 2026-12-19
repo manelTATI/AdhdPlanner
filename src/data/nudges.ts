@@ -98,6 +98,7 @@ export function makePlan(now = Date.now()): PlannedNudge[] {
     focusUntil: f.mode === 'running' ? f.endsAt : null,
     given,
     snoozedUntil: n.snoozedUntil,
+    focusMinutesToday: s.sessions.filter((x) => dayKey(x.finishedAt) === dayKey(new Date(now).toISOString())).reduce((a, x) => a + x.minutes, 0),
   });
   return [...given, ...future];
 }
@@ -108,6 +109,8 @@ export function runNudgeAction(kind: NudgeKind) {
   if (kind === 'start') {
     const first = selectOpenToday(useStore.getState())[0];
     router.navigate({ pathname: '/focus', params: { mode: '2', ...(first ? { taskId: first.id } : {}) } });
+  } else if (kind === 'yoga') {
+    router.navigate('/relax');
   } else if (kind === 'water') {
     useNudges.setState((s) => ({ doneOn: { ...s.doneOn, water: dayKey() } })); // no tracking, no points
   } else {

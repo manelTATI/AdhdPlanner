@@ -77,7 +77,8 @@ export function Chip({ label, selected, onPress, style }: { label: string; selec
 /** A dark screen with the moving background. Scrolls when `scroll` is set. */
 export function Screen({ children, scroll, contentStyle }: { children: ReactNode; scroll?: boolean; contentStyle?: StyleProp<ViewStyle> }) {
   const insets = useSafeAreaInsets();
-  const pad = [{ paddingTop: insets.top + space.screen, padding: space.screen }, contentStyle];
+  // Longhand paddings only: on web a `padding` shorthand here would beat a screen's own paddingBottom.
+  const pad = [{ paddingTop: insets.top + space.screen, paddingHorizontal: space.screen, paddingBottom: space.screen }, contentStyle];
   return (
     <View style={styles.screen}>
       <MovingBackground />

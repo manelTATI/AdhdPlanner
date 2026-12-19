@@ -66,7 +66,7 @@ export async function startNudges() {
   await refreshPermission();
 
   useStore.subscribe((s, prev) => {
-    if (s.tasks !== prev.tasks || s.nudges !== prev.nudges || s.goodDays !== prev.goodDays) replanNudges();
+    if (s.tasks !== prev.tasks || s.nudges !== prev.nudges || s.goodDays !== prev.goodDays || s.sessions !== prev.sessions) replanNudges();
   });
   useFocus.subscribe((s, prev) => {
     if (s.mode !== prev.mode || s.endsAt !== prev.endsAt) replanNudges();

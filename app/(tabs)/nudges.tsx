@@ -46,6 +46,8 @@ export default function NudgesScreen() {
 
   const today = dayKey();
   const kinds = NUDGE_ORDER.filter((k) => (k !== 'wins' || hasWins(wins)) && doneOn[k] !== today);
+  // The yoga nudge only shows on a day it was planned (after 60+ focus minutes).
+  if (planned.some((n) => n.kind === 'yoga' && dayKey(new Date(n.at)) === today)) kinds.unshift('yoga');
   const showExplainer = frequency !== 'off' && permission === 'unknown' && !explainerDismissed;
 
   const back = () => (router.canGoBack() ? router.back() : router.navigate('/'));
