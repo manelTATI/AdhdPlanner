@@ -99,7 +99,7 @@ function ThoughtCard({ thought }: { thought: Thought }) {
 }
 
 const styles = StyleSheet.create({
-  content: { gap: 16, paddingBottom: 110 },
+  content: { gap: 16, paddingBottom: 170 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   headerText: { flex: 1, gap: 2 },
   title: { fontFamily: font[800], fontSize: 24, color: colors.text },

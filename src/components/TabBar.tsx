@@ -11,10 +11,13 @@ type BottomTabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tab
 
 const ICONS: Record<string, LucideIcon> = { index: ListChecks, 'brain-dump': Lightbulb, focus: Timer, me: User };
 
+/** Height of the tab bar, including the home-indicator space. The mini player sits 10 px above it. */
+export const tabBarHeight = (insetBottom: number) => 84 + Math.max(0, insetBottom - 10);
+
 export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   return (
-    <View style={[styles.bar, { height: 84 + Math.max(0, insets.bottom - 10), paddingBottom: Math.max(10, insets.bottom) }]}>
+    <View style={[styles.bar, { height: tabBarHeight(insets.bottom), paddingBottom: Math.max(10, insets.bottom) }]}>
       {state.routes.map((route, index) => {
         const active = state.index === index;
         const { options } = descriptors[route.key];

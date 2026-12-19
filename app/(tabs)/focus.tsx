@@ -1,5 +1,5 @@
-// Focus: what you're working on, a visible timer with a growing plant, sound chips (design only
-// for now), and the app-blocking card (coming soon). Opens in 2-minute mode from "⏱ 2 min".
+// Focus: what you're working on, a visible timer with a growing plant, sound chips (they control
+// the mini player), and the app-blocking card (coming soon). Opens in 2-minute mode from "⏱ 2 min".
 import { router, useLocalSearchParams } from 'expo-router';
 import { PhoneOff } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
@@ -8,19 +8,26 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { FocusTimer } from '@/components/FocusTimer';
 import { MochiAvatar } from '@/components/MochiAvatar';
 import { Chip, PrimaryButton, Screen, SecondaryButton, Sheet } from '@/components/ui';
+import { usePlayer } from '@/data/player';
+import { trackById, type TrackKind } from '@/data/tracks';
 import { focusDuration, formatClock, plantGrowth, useFocus, useNow } from '@/data/focus';
 import { selectOpenToday, useStore } from '@/data/store';
 import { celebrate } from '@/lib/feedback';
 import { colors, font, radius } from '@/theme';
 
 const SOUNDS = ['Rain', 'Lofi', 'Noise', 'Off'] as const;
+type Sound = (typeof SOUNDS)[number];
+const KIND_OF: Record<Exclude<Sound, 'Off'>, TrackKind> = { Rain: 'rain', Lofi: 'lofi', Noise: 'noise' };
+const SOUND_OF: Record<TrackKind, Sound> = { rain: 'Rain', lofi: 'Lofi', noise: 'Noise' };
 
 export default function FocusScreen() {
   const params = useLocalSearchParams<{ taskId?: string; mode?: string }>();
   const f = useFocus();
   const task = useStore((s) => s.tasks.find((t) => t.id === f.taskId && !t.doneAt));
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [sound, setSound] = useState<(typeof SOUNDS)[number]>('Off');
+  // The chips show and control the mini player: Off pauses it.
+  const sound: Sound = usePlayer((s) => (s.playing ? SOUND_OF[trackById(s.trackId).kind] : 'Off'));
+  const pickSound = (s: Sound) => (s === 'Off' ? usePlayer.getState().pause() : usePlayer.getState().playKind(KIND_OF[s]));
   const [blockNote, setBlockNote] = useState(false);
 
   // "⏱ 2 min" from Today / Welcome back: pick that task and start a 2-minute round.
@@ -142,10 +149,9 @@ export default function FocusScreen() {
         <Text style={styles.label}>Sound</Text>
         <View style={styles.chips} accessibilityRole="radiogroup">
           {SOUNDS.map((s) => (
-            <Chip key={s} label={s === 'Lofi' ? 'Lofi · soon' : s} selected={sound === s} onPress={() => setSound(s)} style={styles.chip} />
+            <Chip key={s} label={s} selected={sound === s} onPress={() => pickSound(s)} style={styles.chip} />
           ))}
         </View>
-        {sound !== 'Off' && <Text style={styles.note}>Sounds are coming soon 🎧</Text>}
       </View>
 
       <Pressable onPress={() => setBlockNote(true)} accessibilityRole="switch" accessibilityState={{ checked: false }} style={styles.blockCard}>
@@ -200,7 +206,7 @@ function TaskPicker({ onPick, selected }: { onPick: (id: string | null) => void;
 }
 
 const styles = StyleSheet.create({
-  content: { gap: 18, paddingBottom: 110 },
+  content: { gap: 18, paddingBottom: 170 },
   title: { fontFamily: font[800], fontSize: 26, color: colors.text },
   workingOn: {
     flexDirection: 'row',
@@ -226,7 +232,6 @@ const styles = StyleSheet.create({
   label: { fontFamily: font[700], fontSize: 14, color: colors.textMuted },
   chips: { flexDirection: 'row', gap: 6 },
   chip: { flex: 1, paddingHorizontal: 4 },
-  note: { fontFamily: font[600], fontSize: 13, color: colors.textMuted },
   blockCard: {
     flexDirection: 'row',
     alignItems: 'center',

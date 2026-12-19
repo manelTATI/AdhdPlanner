@@ -190,7 +190,7 @@ function Tile({ label, value, color }: { label: string; value: string; color: st
 }
 
 const styles = StyleSheet.create({
-  content: { gap: 14, paddingBottom: 110 },
+  content: { gap: 14, paddingBottom: 170 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   headerText: { flex: 1, gap: 2 },
   name: { fontFamily: font[800], fontSize: 24, color: colors.text },

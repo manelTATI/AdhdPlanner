@@ -2,6 +2,7 @@ import { Redirect, Tabs } from "expo-router";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 
+import { MiniPlayer } from "@/components/MiniPlayer";
 import { MenuEdgeSwipe, SideMenu } from "@/components/SideMenu";
 import { TabBar } from "@/components/TabBar";
 import { useAuth } from "@/data/auth";
@@ -47,6 +48,8 @@ export default function TabsLayout() {
         <Tabs.Screen name="focus" options={{ title: "Focus" }} />
         <Tabs.Screen name="me" options={{ title: "Me" }} />
       </Tabs>
+      {/* The lofi mini player floats above the tab bar on every tab. */}
+      <MiniPlayer />
       {/* Swipe right from the left edge, or tap ☰ on Today, to open the side menu. */}
       <MenuEdgeSwipe />
       <SideMenu />

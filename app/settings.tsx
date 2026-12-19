@@ -1,4 +1,4 @@
-// Settings: name, profile picture, welcome guide, Mochi's nudges, quiet hours, and your account.
+// Settings: name, profile picture, welcome guide, Mochi's nudges, quiet hours, sound volume, and your account.
 import { router } from 'expo-router';
 import { ChevronLeft, ChevronRight, Minus, Plus } from 'lucide-react-native';
 import { useState } from 'react';
@@ -8,6 +8,8 @@ import { LogOutPrompt, useLogOutFlow } from '@/components/LogOut';
 import { ProfilePhoto } from '@/components/ProfilePhoto';
 import { Card, Chip, PrimaryButton, Screen, SecondaryButton, Sheet } from '@/components/ui';
 import { useAuth } from '@/data/auth';
+import { usePlayer } from '@/data/player';
+import { PLAYLIST_NAME } from '@/data/tracks';
 import { useStore, type NudgeFrequency } from '@/data/store';
 import { syncConfigured } from '@/lib/env';
 import { colors, font } from '@/theme';
@@ -38,6 +40,8 @@ export default function SettingsScreen() {
   const email = useAuth((s) => s.session?.user.email ?? null);
   const [draftName, setDraftName] = useState(name);
   const logOutFlow = useLogOutFlow();
+  const volume = usePlayer((s) => s.volume);
+  const setVolume = usePlayer((s) => s.setVolume);
 
   const saveName = () => {
     if (draftName.trim()) setName(draftName);
@@ -116,6 +120,19 @@ export default function SettingsScreen() {
         <TimeStepper label="To" value={nudges.quietEnd} onChange={(quietEnd) => setNudges({ quietEnd })} />
       </Card>
 
+      {/* Sound */}
+      <Card style={styles.card}>
+        <Text style={styles.cardTitle}>{PLAYLIST_NAME} 🎧</Text>
+        <Stepper
+          label="Volume"
+          value={`${Math.round(volume * 100)}%`}
+          onLess={() => setVolume(volume - 0.1)}
+          onMore={() => setVolume(volume + 0.1)}
+          lessLabel="Quieter"
+          moreLabel="Louder"
+        />
+      </Card>
+
       {/* Account */}
       {syncConfigured && (
         <Card style={styles.card}>
@@ -143,12 +160,27 @@ export default function SettingsScreen() {
 
 function TimeStepper({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
   return (
+    <Stepper
+      label={label}
+      value={value}
+      onLess={() => onChange(shiftTime(value, -30))}
+      onMore={() => onChange(shiftTime(value, 30))}
+      lessLabel={`${label} 30 minutes earlier`}
+      moreLabel={`${label} 30 minutes later`}
+    />
+  );
+}
+
+type StepperProps = { label: string; value: string; onLess: () => void; onMore: () => void; lessLabel: string; moreLabel: string };
+
+function Stepper({ label, value, onLess, onMore, lessLabel, moreLabel }: StepperProps) {
+  return (
     <View style={styles.timeRow}>
       <Text style={styles.timeLabel}>{label}</Text>
       <Pressable
-        onPress={() => onChange(shiftTime(value, -30))}
+        onPress={onLess}
         accessibilityRole="button"
-        accessibilityLabel={`${label} 30 minutes earlier`}
+        accessibilityLabel={lessLabel}
         style={({ pressed }) => [styles.step, pressed && styles.pressed]}
       >
         <Minus size={20} color={colors.text} strokeWidth={2.2} />
@@ -157,9 +189,9 @@ function TimeStepper({ label, value, onChange }: { label: string; value: string;
         {value}
       </Text>
       <Pressable
-        onPress={() => onChange(shiftTime(value, 30))}
+        onPress={onMore}
         accessibilityRole="button"
-        accessibilityLabel={`${label} 30 minutes later`}
+        accessibilityLabel={moreLabel}
         style={({ pressed }) => [styles.step, pressed && styles.pressed]}
       >
         <Plus size={20} color={colors.text} strokeWidth={2.2} />

@@ -153,7 +153,7 @@ export default function TodayScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: { gap: space.gap, paddingBottom: 110 },
+  content: { gap: space.gap, paddingBottom: 170 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   menu: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', gap: 4 },
   menuLine: { height: 2.5, borderRadius: 2, backgroundColor: colors.text, alignSelf: 'center' },
