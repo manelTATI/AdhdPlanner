@@ -1,16 +1,247 @@
-// Brain dump: a simple capture list. Write anything; make it a task only if you want.
+// Brain dump: talk it out with Mochi, or see the plain list of everything you dropped in.
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
+import { ArrowUp } from 'lucide-react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
+import Animated, {
+  FadeIn,
+  FadeInDown,
+  FadeOut,
+  LinearTransition,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MochiAvatar } from '@/components/MochiAvatar';
-import { PrimaryButton, Screen } from '@/components/ui';
-import { MAX_TEXT, useStore, type Thought } from '@/data/store';
+import { MovingBackground } from '@/components/MovingBackground';
+import { tabBarHeight } from '@/components/TabBar';
+import { PrimaryButton } from '@/components/ui';
+import { answer, sendChat, setChatNotice, startChatRetry, useChatUi } from '@/data/chat';
+import { MAX_TEXT, useStore, type ChatMessage, type Thought } from '@/data/store';
+import { stepTick } from '@/lib/feedback';
 import { keepFocusOnSubmit } from '@/lib/keepFocus';
-import { colors, font, radius } from '@/theme';
+import { colors, font, radius, space } from '@/theme';
+
+startChatRetry();
+
+const DARK = colors.bg; // dark text on yellow
 
 export default function BrainDumpScreen() {
+  const insets = useSafeAreaInsets();
+  const [view, setView] = useState<'talk' | 'thoughts'>('talk');
+  const count = useStore((s) => s.thoughts.length);
+  const typing = useChatUi((s) => s.typing);
+  const napping = useChatUi((s) => s.napping);
+  const keyboard = useKeyboardHeight();
+
+  // Above the mini player and tab bar; above the keyboard while typing.
+  const restBottom = tabBarHeight(insets.bottom) + 10 + 60 + 10;
+  const bottom = keyboard > 0 ? keyboard + 8 : restBottom;
+
+  useEffect(() => {
+    void answer(); // anything left waiting from last time
+  }, []);
+
+  return (
+    <View style={styles.screen}>
+      <MovingBackground />
+      <View style={[styles.column, { paddingTop: insets.top + space.screen, paddingBottom: view === 'talk' ? bottom : 0 }]}>
+        <View style={styles.header}>
+          <MochiAvatar size={44} circle={52} mood={typing ? 'thinking' : napping ? 'sleepy' : 'normal'} />
+          <View style={styles.headerText}>
+            <Text style={styles.title} accessibilityRole="header">
+              Brain dump
+            </Text>
+            <Text style={styles.subtitle}>Mochi, your cat buddy 🐾 here to listen</Text>
+          </View>
+        </View>
+
+        <View style={styles.switch} accessibilityRole="tablist">
+          <SwitchPill label="💬 Talk it out" active={view === 'talk'} onPress={() => setView('talk')} />
+          <SwitchPill label={`🗂️ My thoughts (${count})`} active={view === 'thoughts'} onPress={() => setView('thoughts')} />
+        </View>
+
+        {view === 'talk' ? <Talk /> : <Thoughts bottom={restBottom} />}
+      </View>
+    </View>
+  );
+}
+
+function SwitchPill({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="tab"
+      accessibilityState={{ selected: active }}
+      style={[styles.switchPill, active && styles.switchPillActive]}
+    >
+      <Text style={[styles.switchText, active && styles.switchTextActive]} numberOfLines={1}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+function useKeyboardHeight() {
+  const [height, setHeight] = useState(0);
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const show = Keyboard.addListener(showEvent, (e) => setHeight(e.endCoordinates.height));
+    const hide = Keyboard.addListener(hideEvent, () => setHeight(0));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  return height;
+}
+
+// ---- Talk it out ------------------------------------------------------------------------
+
+function Talk() {
+  const chat = useStore((s) => s.chat);
+  const name = useStore((s) => s.name);
+  const { typing, streamText, notice } = useChatUi();
+  const [draft, setDraft] = useState('');
+  const scroll = useRef<ScrollViewInstance>(null);
+
+  const send = () => {
+    if (sendChat(draft)) setDraft('');
+  };
+
+  return (
+    <>
+      <ScrollView
+        ref={scroll}
+        style={styles.fill}
+        contentContainerStyle={styles.chatContent}
+        onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <Bubble role="mochi" text={`Meow, hi ${name || 'friend'} 🐾 What's buzzing in your head? Messy is fine.`} />
+        {chat.map((m) => (
+          <Message key={m.id} message={m} />
+        ))}
+        {typing && (streamText ? <Bubble role="mochi" text={streamText} /> : <TypingDots />)}
+        {!typing && notice && <Bubble role="mochi" text={notice} />}
+      </ScrollView>
+
+      <View style={styles.inputBar}>
+        <TextInput
+          style={styles.input}
+          value={draft}
+          onChangeText={setDraft}
+          onSubmitEditing={send}
+          {...keepFocusOnSubmit}
+          placeholder="Dump it here, messy is fine…"
+          placeholderTextColor={colors.textMuted}
+          maxLength={MAX_TEXT}
+          returnKeyType="send"
+          accessibilityLabel="Message to Mochi"
+        />
+        <Pressable
+          onPress={send}
+          disabled={!draft.trim()}
+          accessibilityRole="button"
+          accessibilityLabel="Send"
+          style={({ pressed }) => [styles.send, !draft.trim() && { opacity: 0.5 }, pressed && { opacity: 0.85 }]}
+        >
+          <ArrowUp size={24} color={DARK} strokeWidth={2.6} />
+        </Pressable>
+      </View>
+    </>
+  );
+}
+
+function Message({ message }: { message: ChatMessage }) {
+  return (
+    <>
+      <Bubble role={message.role} text={message.text} />
+      {message.ideas.map((idea, i) => (
+        <Animated.View key={i} entering={FadeInDown.delay(120 * i).duration(250)} style={styles.ideaWrap}>
+          <IdeaRow messageId={message.id} index={i} />
+        </Animated.View>
+      ))}
+    </>
+  );
+}
+
+function Bubble({ role, text }: { role: 'user' | 'mochi'; text: string }) {
+  const mine = role === 'user';
+  return (
+    <View style={[styles.bubble, mine ? styles.mine : styles.mochi]} accessibilityLabel={`${mine ? 'You' : 'Mochi'}: ${text}`}>
+      <Text style={[styles.bubbleText, mine && styles.mineText]}>{text}</Text>
+    </View>
+  );
+}
+
+function IdeaRow({ messageId, index }: { messageId: string; index: number }) {
+  const idea = useStore((s) => s.chat.find((c) => c.id === messageId)?.ideas[index]);
+  const toggleIdea = useStore((s) => s.toggleIdea);
+  if (!idea) return null;
+  const added = !!idea.taskId;
+
+  const onPress = () => {
+    const result = toggleIdea(messageId, index);
+    if (result === 'added' || result === 'someday') stepTick();
+    if (result === 'someday') setChatNotice('Today already has 5 things, so I put it in Someday for later 💚');
+  };
+
+  return (
+    <View style={styles.idea}>
+      <Text style={styles.ideaEmoji}>{idea.emoji}</Text>
+      <Text style={styles.ideaTitle} numberOfLines={2}>
+        {idea.title}
+      </Text>
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={added ? `Added: ${idea.title}. Tap to undo` : `Add to Today: ${idea.title}`}
+        hitSlop={4}
+        style={({ pressed }) => [styles.ideaButton, added ? styles.ideaAdded : styles.ideaAdd, pressed && { opacity: 0.85 }]}
+      >
+        <Text style={[styles.ideaButtonText, added && styles.ideaAddedText]}>{added ? 'Added ✓' : '+ Today'}</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+function TypingDots() {
+  return (
+    <View style={[styles.bubble, styles.mochi, styles.dots]} accessibilityLabel="Mochi is typing">
+      {[0, 1, 2].map((i) => (
+        <Dot key={i} delay={i * 200} />
+      ))}
+    </View>
+  );
+}
+
+function Dot({ delay }: { delay: number }) {
+  const opacity = useSharedValue(0.3);
+  useEffect(() => {
+    // Each dot blinks in turn; one cycle takes 1.2 s.
+    opacity.set(
+      withDelay(
+        delay,
+        withRepeat(withSequence(withTiming(1, { duration: 300 }), withTiming(0.3, { duration: 300 }), withTiming(0.3, { duration: 600 })), -1),
+      ),
+    );
+  }, [delay, opacity]);
+  const style = useAnimatedStyle(() => ({ opacity: opacity.get() }));
+  return <Animated.View style={[styles.dot, style]} />;
+}
+
+// ---- My thoughts ------------------------------------------------------------------------
+
+function Thoughts({ bottom }: { bottom: number }) {
   const thoughts = useStore((s) => s.thoughts);
   const addThought = useStore((s) => s.addThought);
   const [draft, setDraft] = useState('');
@@ -20,20 +251,15 @@ export default function BrainDumpScreen() {
   }
 
   return (
-    <Screen scroll contentStyle={styles.content}>
-      <View style={styles.header}>
-        <MochiAvatar size={44} circle={52} />
-        <View style={styles.headerText}>
-          <Text style={styles.title} accessibilityRole="header">
-            Brain dump
-          </Text>
-          <Text style={styles.subtitle}>Empty your head here. Sort it later, or never.</Text>
-        </View>
-      </View>
-
+    <ScrollView
+      style={styles.fill}
+      contentContainerStyle={[styles.thoughtsContent, { paddingBottom: bottom }]}
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
+    >
       <View style={styles.inputCard}>
         <TextInput
-          style={styles.input}
+          style={styles.dropInput}
           value={draft}
           onChangeText={setDraft}
           onSubmitEditing={drop}
@@ -60,7 +286,7 @@ export default function BrainDumpScreen() {
         ))}
         {thoughts.length === 0 && <Text style={styles.empty}>Nothing here yet. Anything on your mind can go here.</Text>}
       </View>
-    </Screen>
+    </ScrollView>
   );
 }
 
@@ -99,11 +325,77 @@ function ThoughtCard({ thought }: { thought: Thought }) {
 }
 
 const styles = StyleSheet.create({
-  content: { gap: 16, paddingBottom: 170 },
+  screen: { flex: 1, backgroundColor: colors.bg },
+  column: { flex: 1, paddingHorizontal: space.screen, gap: 12 },
+  fill: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   headerText: { flex: 1, gap: 2 },
   title: { fontFamily: font[800], fontSize: 24, color: colors.text },
-  subtitle: { fontFamily: font[400], fontSize: 14, color: colors.textSoft },
+  subtitle: { fontFamily: font[700], fontSize: 13, color: colors.green },
+  switch: { flexDirection: 'row', backgroundColor: 'rgba(11,33,24,0.8)', borderRadius: radius.pill, padding: 4, gap: 4 },
+  switchPill: { flex: 1, height: 40, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  switchPillActive: { backgroundColor: colors.yellow },
+  switchText: { fontFamily: font[800], fontSize: 14, color: colors.textSoft },
+  switchTextActive: { color: DARK },
+  chatContent: { gap: 10, paddingVertical: 4 },
+  bubble: { maxWidth: '82%', paddingVertical: 11, paddingHorizontal: 14 },
+  mochi: {
+    alignSelf: 'flex-start',
+    backgroundColor: 'rgba(23,58,43,0.94)',
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
+    borderBottomRightRadius: 18,
+    borderBottomLeftRadius: 6,
+  },
+  mine: {
+    alignSelf: 'flex-end',
+    backgroundColor: colors.yellow,
+    borderTopLeftRadius: 18,
+    borderTopRightRadius: 18,
+    borderBottomRightRadius: 6,
+    borderBottomLeftRadius: 18,
+  },
+  bubbleText: { fontFamily: font[600], fontSize: 15, lineHeight: 21, color: colors.text },
+  mineText: { color: DARK },
+  dots: { flexDirection: 'row', gap: 6, paddingVertical: 16 },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.text },
+  ideaWrap: { width: '92%' },
+  idea: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: 'rgba(23,58,43,0.92)',
+    borderWidth: 1,
+    borderColor: 'rgba(123,211,137,0.25)',
+    borderRadius: 14,
+    paddingTop: 6,
+    paddingRight: 6,
+    paddingBottom: 6,
+    paddingLeft: 12,
+  },
+  ideaEmoji: { fontSize: 20 },
+  ideaTitle: { flex: 1, fontFamily: font[700], fontSize: 14, color: colors.text },
+  ideaButton: { height: 36, borderRadius: radius.pill, paddingHorizontal: 14, justifyContent: 'center' },
+  ideaAdd: { backgroundColor: colors.yellow },
+  ideaAdded: { backgroundColor: 'rgba(123,211,137,0.18)' },
+  ideaButtonText: { fontFamily: font[800], fontSize: 13, color: DARK },
+  ideaAddedText: { color: colors.green },
+  inputBar: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  input: {
+    flex: 1,
+    height: 48,
+    backgroundColor: 'rgba(11,33,24,0.92)',
+    borderWidth: 2,
+    borderColor: colors.line,
+    borderRadius: radius.pill,
+    paddingHorizontal: 16,
+    fontFamily: font[600],
+    fontSize: 15,
+    color: colors.text,
+    outlineWidth: 0,
+  },
+  send: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.yellow, alignItems: 'center', justifyContent: 'center' },
+  thoughtsContent: { gap: 16, paddingTop: 4 },
   inputCard: {
     backgroundColor: colors.card,
     borderWidth: 1,
@@ -112,7 +404,7 @@ const styles = StyleSheet.create({
     padding: 12,
     gap: 10,
   },
-  input: {
+  dropInput: {
     backgroundColor: colors.bgDeep,
     borderWidth: 2,
     borderColor: colors.line,
