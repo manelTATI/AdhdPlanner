@@ -1,6 +1,6 @@
-// Custom tab bar: 4 equal tabs, 24 px icon over a 12 px label. Active = yellow.
+// Custom tab bar: 5 equal tabs, 24 px icon over a 12 px label. Active = yellow.
 import type { Tabs } from 'expo-router';
-import { Lightbulb, ListChecks, Timer, User, type LucideIcon } from 'lucide-react-native';
+import { Leaf, Lightbulb, ListChecks, Timer, User, type LucideIcon } from 'lucide-react-native';
 import type { ComponentProps } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,7 +9,7 @@ import { colors, font } from '@/theme';
 
 type BottomTabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
 
-const ICONS: Record<string, LucideIcon> = { index: ListChecks, 'brain-dump': Lightbulb, focus: Timer, me: User };
+const ICONS: Record<string, LucideIcon> = { index: ListChecks, 'brain-dump': Lightbulb, focus: Timer, relax: Leaf, me: User };
 
 /** Height of the tab bar, including the home-indicator space. The mini player sits 10 px above it. */
 export const tabBarHeight = (insetBottom: number) => 84 + Math.max(0, insetBottom - 10);

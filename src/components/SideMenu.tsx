@@ -30,7 +30,7 @@ const ROWS: Row[] = [
   { label: 'Brain dump', icon: Lightbulb, to: '/brain-dump' },
   { label: 'Focus', icon: Timer, to: '/focus' },
   { label: "Mochi's nudges", icon: Bell, to: '/nudges', badge: 'NEW' },
-  { label: 'Relax and yoga', icon: Leaf, badge: 'soon' },
+  { label: 'Relax and yoga', icon: Leaf, to: '/relax' },
   { label: 'Quests', icon: Flag, badge: 'soon' },
   { label: 'Wishlist', icon: Gift, badge: 'soon' },
   { label: 'Achievements', icon: Award, to: '/me' },

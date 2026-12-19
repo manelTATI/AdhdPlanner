@@ -16,7 +16,9 @@ import { colors } from '@/theme';
 
 export const MAX_TODAY = 5;
 export const MAX_TEXT = 500;
-export const POINTS = { task: 10, step: 2, focusMinute: 1 } as const;
+export const POINTS = { task: 10, step: 2, focusMinute: 1, relax: 5 } as const;
+/** The chat with Mochi keeps this many messages. */
+export const MAX_CHAT = 50;
 
 /** Growth stages by points. */
 export const STAGES = [
@@ -67,18 +69,31 @@ export type Thought = { id: string; text: string; createdAt: string; /** Set onc
 export type PointRow = {
   id: string;
   amount: number;
-  reason: 'task' | 'step' | 'focus' | 'start';
+  reason: 'task' | 'step' | 'focus' | 'start' | 'relax';
   refId: string | null;
   createdAt: string;
   /** Set when a task is undone: its +10 no longer counts. */
   deletedAt: string | null;
 };
 export type FocusSession = { id: string; taskId: string | null; minutes: number; kind: '25' | '2'; finishedAt: string };
+export type MoodKind = 'stressed' | 'okay' | 'better' | 'calm';
+export type Mood = { id: string; mood: MoodKind; createdAt: string };
+/** A task idea from Mochi. `taskId` is set once you tapped "+ Today". */
+export type Idea = { emoji: string; title: string; tag: Tag; taskId?: string | null };
+export type ChatMessage = {
+  id: string;
+  role: 'user' | 'mochi';
+  text: string;
+  ideas: Idea[];
+  createdAt: string;
+  /** Your message is waiting for Mochi's answer (for example while offline). Not synced. */
+  waiting?: boolean;
+};
 
 export type NewTask = { title: string; emoji: string; tag: Tag; steps: { title: string; done: boolean }[]; list: 'today' | 'someday' };
 
 /** Synced tables, in upload order. */
-export const TABLES = ['profiles', 'tasks', 'steps', 'thoughts', 'focus_sessions', 'points_log'] as const;
+export const TABLES = ['profiles', 'tasks', 'steps', 'thoughts', 'focus_sessions', 'points_log', 'moods', 'chat_messages'] as const;
 export type Table = (typeof TABLES)[number];
 /** `${table}:${id}`. The profile row is 'profiles:me' (its id is the user id). */
 export type RowKey = `${Table}:${string}`;
@@ -132,6 +147,9 @@ type Data = {
   thoughts: Thought[];
   points: PointRow[];
   sessions: FocusSession[];
+  moods: Mood[];
+  /** The chat with Mochi, oldest first (last MAX_CHAT kept). */
+  chat: ChatMessage[];
   /** Good days kept from before sync (newer ones come from points and focus sessions). */
   oldGoodDays: string[];
   /** False while the data is still only the first-launch examples. */
@@ -164,6 +182,8 @@ export type Incoming =
   | { table: 'thoughts'; row: Thought; deleted: boolean }
   | { table: 'focus_sessions'; row: FocusSession; deleted: boolean }
   | { table: 'points_log'; row: PointRow; deleted: boolean }
+  | { table: 'moods'; row: Mood; deleted: boolean }
+  | { table: 'chat_messages'; row: ChatMessage; deleted: boolean }
   | { table: 'profiles'; row: { name: string; guideSeen: boolean; avatarUrl: string | null; nudges: NudgeSettings }; deleted: boolean };
 
 type Actions = {
@@ -179,6 +199,15 @@ type Actions = {
   setGuideSeen: () => void;
   setName: (name: string) => void;
   setNudges: (patch: Partial<NudgeSettings>) => void;
+  /** A finished breathing pause: +5. */
+  addRelaxWin: (minutes: number) => void;
+  addMood: (mood: MoodKind) => void;
+  /** Add steps to an existing task ("Split it"). */
+  addSteps: (taskId: string, titles: string[]) => void;
+  /** Add (or replace, same id) a chat message. */
+  putChat: (msg: ChatMessage) => void;
+  /** "+ Today" on one of Mochi's ideas, or undo it. Returns 'full' when Today was full (it went to Someday). */
+  toggleIdea: (messageId: string, index: number) => 'added' | 'someday' | 'removed' | null;
   /** Call once per app open; returns true when it has been 2+ days since the last open. */
   registerOpen: () => boolean;
 
@@ -287,6 +316,8 @@ function initialData(): Data {
     lastOpenAt: null,
     thoughts: [],
     sessions: [],
+    moods: [],
+    chat: [],
     touched: false,
     ...seedData(),
     ...EMPTY_SYNC,
@@ -301,6 +332,8 @@ function allKeys(d: Data): RowKey[] {
     ...d.thoughts.map((t): RowKey => `thoughts:${t.id}`),
     ...d.sessions.map((s): RowKey => `focus_sessions:${s.id}`),
     ...d.points.map((p): RowKey => `points_log:${p.id}`),
+    ...d.moods.map((m): RowKey => `moods:${m.id}`),
+    ...d.chat.filter((c) => !c.waiting || c.role === 'user').map((c): RowKey => `chat_messages:${c.id}`),
   ];
 }
 
@@ -456,6 +489,55 @@ export const useStore = create<State>()(
           if (name) change(() => ({ name }), PROFILE_KEY);
         },
 
+        addRelaxWin: (minutes) => {
+          const p = point(POINTS.relax, 'relax', null);
+          void minutes;
+          change((s) => ({ points: [...s.points, p] }), `points_log:${p.id}`, PROFILE_KEY);
+        },
+        addMood: (mood) => {
+          const m: Mood = { id: newId(), mood, createdAt: new Date().toISOString() };
+          change((s) => ({ moods: [...s.moods, m] }), `moods:${m.id}`);
+        },
+        addSteps: (taskId, titles) => {
+          const steps = titles.map((t) => t.trim().slice(0, MAX_TEXT)).filter(Boolean).map((t) => stepRow(t));
+          if (!steps.length) return;
+          change(
+            (s) => ({ tasks: s.tasks.map((t) => (t.id === taskId ? { ...t, steps: [...t.steps, ...steps] } : t)) }),
+            ...steps.map((st): RowKey => `steps:${st.id}`),
+          );
+        },
+        putChat: (msg) =>
+          change((s) => {
+            const exists = s.chat.some((c) => c.id === msg.id);
+            const chat = exists ? s.chat.map((c) => (c.id === msg.id ? msg : c)) : [...s.chat, msg];
+            return { chat: chat.slice(-MAX_CHAT) };
+          }, `chat_messages:${msg.id}`),
+        toggleIdea: (messageId, index) => {
+          const msg = get().chat.find((c) => c.id === messageId);
+          const idea = msg?.ideas[index];
+          if (!msg || !idea) return null;
+          let result: 'added' | 'someday' | 'removed';
+          let taskId: string | null = null;
+          if (idea.taskId) {
+            // Undo: remove the task again (only if it is still open and untouched).
+            const t = get().tasks.find((x) => x.id === idea.taskId);
+            if (t && !t.doneAt) {
+              change((s) => ({ tasks: s.tasks.filter((x) => x.id !== t.id) }), `tasks:${t.id}`);
+              set((s) => ({ deleted: { ...s.deleted, [`tasks:${t.id}`]: new Date().toISOString() } }));
+            }
+            result = 'removed';
+          } else {
+            const full = selectOpenToday(get()).length >= MAX_TODAY;
+            const r = get().addTask({ title: idea.title, emoji: idea.emoji, tag: idea.tag, steps: [], list: full ? 'someday' : 'today' });
+            if (!r.ok) return null;
+            taskId = r.id;
+            result = full ? 'someday' : 'added';
+          }
+          const ideas = msg.ideas.map((x, i) => (i === index ? { ...x, taskId } : x));
+          get().putChat({ ...msg, ideas });
+          return result;
+        },
+
         registerOpen: () => {
           const now = new Date();
           const away = isAway(get().lastOpenAt, now);
@@ -501,7 +583,7 @@ export const useStore = create<State>()(
 
         applyIncoming: (rows, cursors) =>
           set((s) => {
-            let { tasks, thoughts, points, sessions, name, guideSeen, avatarUrl, nudges } = s;
+            let { tasks, thoughts, points, sessions, moods, chat, name, guideSeen, avatarUrl, nudges } = s;
             const isDirty = (key: string) => key in s.dirty;
             for (const inc of rows) {
               const key = `${inc.table}:${inc.table === 'profiles' ? 'me' : inc.row.id}`;
@@ -546,6 +628,18 @@ export const useStore = create<State>()(
                   points = [...points.filter((x) => x.id !== r.id), r];
                   break;
                 }
+                case 'moods': {
+                  const r = inc.row;
+                  moods = moods.filter((x) => x.id !== r.id);
+                  if (!inc.deleted) moods = [...moods, r].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+                  break;
+                }
+                case 'chat_messages': {
+                  const r = inc.row;
+                  chat = chat.filter((x) => x.id !== r.id);
+                  if (!inc.deleted) chat = [...chat, r].sort((a, b) => a.createdAt.localeCompare(b.createdAt)).slice(-MAX_CHAT);
+                  break;
+                }
                 case 'profiles': {
                   if (inc.row.name) name = inc.row.name;
                   guideSeen = guideSeen || inc.row.guideSeen;
@@ -556,7 +650,7 @@ export const useStore = create<State>()(
               }
             }
             tasks = [...tasks].sort((a, b) => a.sortOrder - b.sortOrder);
-            const next = { tasks, thoughts, points, sessions, name, guideSeen, avatarUrl, nudges, cursors: { ...s.cursors, ...cursors } };
+            const next = { tasks, thoughts, points, sessions, moods, chat, name, guideSeen, avatarUrl, nudges, cursors: { ...s.cursors, ...cursors } };
             return { ...next, ...derive({ ...s, ...next }) };
           }),
 
@@ -596,6 +690,8 @@ export const useStore = create<State>()(
         thoughts: s.thoughts,
         points: s.points,
         sessions: s.sessions,
+        moods: s.moods,
+        chat: s.chat,
         oldGoodDays: s.oldGoodDays,
         touched: s.touched,
         ownerId: s.ownerId,
@@ -671,6 +767,8 @@ function migrateFromPhase1(old: Phase1Data): Data {
     thoughts,
     points,
     sessions,
+    moods: [],
+    chat: [],
     oldGoodDays: old.goodDays ?? [],
     touched: true,
     ...EMPTY_SYNC,

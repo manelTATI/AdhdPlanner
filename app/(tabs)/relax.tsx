@@ -1,0 +1,276 @@
+// Relax: a guided breathing bubble, gentle yoga, and "How do you feel now?".
+import { router } from 'expo-router';
+import { Play } from 'lucide-react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
+
+import { Chip, PrimaryButton, Screen, Sheet } from '@/components/ui';
+import { breathAt, LENGTHS, MOODS, PATTERNS, PHASE_LABEL, useRelaxSettings, YOGA, type BreathPhase } from '@/data/relax';
+import { dayKey, useStore } from '@/data/store';
+import { celebrate, stepTick } from '@/lib/feedback';
+import { colors, font } from '@/theme';
+
+export default function RelaxScreen() {
+  const { minutes, pattern } = useRelaxSettings();
+  const p = PATTERNS[pattern];
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  return (
+    <Screen scroll contentStyle={styles.content}>
+      <View style={styles.header}>
+        <Text style={styles.title} accessibilityRole="header">
+          Relax 😮‍💨
+        </Text>
+        <Text style={styles.subtitle}>
+          A {minutes} minute pause: in {p.inhale}, hold {p.hold}, out {p.exhale}.
+        </Text>
+      </View>
+
+      <BreathingCard />
+      <Pressable onPress={() => setSettingsOpen(true)} accessibilityRole="button" style={styles.settingsLink} hitSlop={6}>
+        <Text style={styles.settingsText}>
+          {minutes} min · {p.label} · <Text style={styles.settingsChange}>Change</Text>
+        </Text>
+      </Pressable>
+
+      <Text style={styles.h2}>Gentle yoga</Text>
+      {YOGA.map((y) => (
+        <Pressable
+          key={y.id}
+          onPress={() => router.push({ pathname: '/yoga/[id]', params: { id: y.id } })}
+          accessibilityRole="button"
+          accessibilityLabel={`${y.name}, ${y.line}. Play`}
+          style={({ pressed }) => [styles.yogaRow, pressed && { opacity: 0.9 }]}
+        >
+          <View style={styles.emojiTile}>
+            <Text style={styles.emoji}>{y.emoji}</Text>
+          </View>
+          <View style={styles.yogaText}>
+            <Text style={styles.yogaName}>{y.name}</Text>
+            <Text style={styles.yogaLine}>{y.line}</Text>
+          </View>
+          <View style={styles.playRound}>
+            <Play size={18} color={colors.yellow} fill={colors.yellow} strokeWidth={2.2} style={{ marginLeft: 2 }} />
+          </View>
+        </Pressable>
+      ))}
+
+      <MoodPicker />
+
+      <Sheet visible={settingsOpen} onClose={() => setSettingsOpen(false)}>
+        <BreathSettings />
+      </Sheet>
+    </Screen>
+  );
+}
+
+const SCALE: Record<BreathPhase, number> = { in: 1, hold: 1, out: 0.62 };
+const IDLE_SCALE = 0.75;
+
+function BreathingCard() {
+  const { minutes, pattern } = useRelaxSettings();
+  const addRelaxWin = useStore((s) => s.addRelaxWin);
+  const reduceMotion = useReducedMotion();
+  const [startedAt, setStartedAt] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const [finished, setFinished] = useState(false);
+  const scale = useSharedValue(IDLE_SCALE);
+  const lastPhase = useRef<BreathPhase | null>(null);
+
+  const running = startedAt != null;
+  const total = minutes * 60_000;
+  const elapsed = running ? Math.max(0, Math.min(now - startedAt, total - 1)) : 0;
+  const { phase, secondsLeft } = breathAt(pattern, elapsed);
+
+  useEffect(() => {
+    if (startedAt == null) return;
+    const id = setInterval(() => {
+      const t = Date.now();
+      if (t - startedAt < total) return setNow(t);
+      // Time is up: a win.
+      setStartedAt(null);
+      setFinished(true);
+      celebrate();
+      addRelaxWin(minutes);
+    }, 200);
+    return () => clearInterval(id);
+  }, [startedAt, total, minutes, addRelaxWin]);
+
+  // Each new phase: a light buzz, and the bubble grows, holds or shrinks over that phase.
+  useEffect(() => {
+    if (!running) {
+      lastPhase.current = null;
+      scale.set(withTiming(IDLE_SCALE, { duration: 400 }));
+      return;
+    }
+    if (phase === lastPhase.current) return;
+    lastPhase.current = phase;
+    stepTick();
+    if (reduceMotion) return;
+    const p = PATTERNS[pattern];
+    const seconds = phase === 'in' ? p.inhale : phase === 'hold' ? p.hold : p.exhale;
+    scale.set(withTiming(SCALE[phase], { duration: seconds * 1000, easing: Easing.inOut(Easing.ease) }));
+  }, [running, phase, pattern, reduceMotion, scale]);
+
+  const bubble = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
+
+  const start = () => {
+    setFinished(false);
+    setNow(Date.now());
+    setStartedAt(Date.now());
+  };
+
+  return (
+    <View style={styles.breathCard}>
+      <View style={styles.bubbleBox} accessibilityLiveRegion="polite">
+        <Animated.View style={[styles.bubble, bubble]}>
+          <Svg width={150} height={150} style={StyleSheet.absoluteFill}>
+            <Defs>
+              <RadialGradient id="bubble" cx="35%" cy="30%" r="75%" fx="35%" fy="30%">
+                <Stop offset="0" stopColor="#A8E8B4" />
+                <Stop offset="0.55" stopColor="#4E9F68" />
+                <Stop offset="1" stopColor="#1E4A37" />
+              </RadialGradient>
+            </Defs>
+            <Circle cx={75} cy={75} r={75} fill="url(#bubble)" />
+          </Svg>
+          {running ? (
+            <>
+              <Text style={styles.phase}>{PHASE_LABEL[phase]}</Text>
+              <Text style={styles.count}>{secondsLeft}</Text>
+            </>
+          ) : (
+            <>
+              <Text style={styles.phase}>Ready?</Text>
+              <Text style={styles.count}>🌿</Text>
+            </>
+          )}
+        </Animated.View>
+      </View>
+      {finished && <Text style={styles.done}>Nice, you took a pause 💚</Text>}
+      <PrimaryButton title={running ? 'Stop' : 'Start breathing'} onPress={running ? () => setStartedAt(null) : start} style={styles.fullWidth} />
+    </View>
+  );
+}
+
+function BreathSettings() {
+  const { minutes, pattern, set } = useRelaxSettings();
+  return (
+    <View style={styles.sheetBody}>
+      <Text style={styles.sheetTitle}>Breathing</Text>
+      <Text style={styles.label}>How long?</Text>
+      <View style={styles.chips} accessibilityRole="radiogroup">
+        {LENGTHS.map((m) => (
+          <Chip key={m} label={`${m} min`} selected={minutes === m} onPress={() => set({ minutes: m })} style={styles.chip} />
+        ))}
+      </View>
+      <Text style={styles.label}>Pattern</Text>
+      <View style={styles.chips} accessibilityRole="radiogroup">
+        {(Object.keys(PATTERNS) as (keyof typeof PATTERNS)[]).map((k) => (
+          <Chip key={k} label={PATTERNS[k].label} selected={pattern === k} onPress={() => set({ pattern: k })} style={styles.chip} />
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function MoodPicker() {
+  const addMood = useStore((s) => s.addMood);
+  // Today's latest mood is shown as chosen. Every choice is saved with its time; none is "wrong".
+  const current = useStore((s) => {
+    const last = s.moods[s.moods.length - 1];
+    return last && dayKey(last.createdAt) === dayKey() ? last.mood : null;
+  });
+  return (
+    <View style={styles.moodBox}>
+      <Text style={styles.label}>How do you feel now?</Text>
+      <View style={styles.moods} accessibilityRole="radiogroup">
+        {MOODS.map((m) => {
+          const selected = current === m.kind;
+          return (
+            <Pressable
+              key={m.kind}
+              onPress={() => !selected && addMood(m.kind)}
+              accessibilityRole="radio"
+              accessibilityState={{ selected }}
+              accessibilityLabel={m.label}
+              style={({ pressed }) => [styles.mood, selected && styles.moodSelected, pressed && { opacity: 0.85 }]}
+            >
+              <Text style={styles.moodEmoji}>{m.emoji}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      <View style={styles.moods}>
+        {MOODS.map((m) => (
+          <Text key={m.kind} style={styles.moodLabel}>
+            {m.label}
+          </Text>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  content: { gap: 14, paddingBottom: 170 },
+  header: { gap: 4 },
+  title: { fontFamily: font[800], fontSize: 26, color: colors.text },
+  subtitle: { fontFamily: font[400], fontSize: 14, color: colors.textSoft },
+  breathCard: {
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    borderRadius: 24,
+    padding: 16,
+    alignItems: 'center',
+    gap: 12,
+  },
+  bubbleBox: { width: 150, height: 150, alignItems: 'center', justifyContent: 'center' },
+  bubble: {
+    width: 150,
+    height: 150,
+    borderRadius: 75,
+    alignItems: 'center',
+    justifyContent: 'center',
+    boxShadow: '0px 0px 40px rgba(123,211,137,0.45)',
+  },
+  phase: { fontFamily: font[800], fontSize: 17, color: '#0F2A1F' },
+  count: { fontFamily: font[800], fontSize: 28, color: '#0F2A1F', fontVariant: ['tabular-nums'] },
+  done: { fontFamily: font[800], fontSize: 16, color: colors.green, textAlign: 'center' },
+  fullWidth: { alignSelf: 'stretch' },
+  settingsLink: { alignSelf: 'center', minHeight: 32, justifyContent: 'center', marginTop: -4 },
+  settingsText: { fontFamily: font[700], fontSize: 13, color: colors.textMuted },
+  settingsChange: { color: colors.textSoft, textDecorationLine: 'underline' },
+  h2: { fontFamily: font[800], fontSize: 16, color: colors.text, marginTop: 4 },
+  yogaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    borderRadius: 16,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+  },
+  emojiTile: { width: 44, height: 44, borderRadius: 12, backgroundColor: '#1E4A37', alignItems: 'center', justifyContent: 'center' },
+  emoji: { fontSize: 24 },
+  yogaText: { flex: 1, gap: 2 },
+  yogaName: { fontFamily: font[800], fontSize: 15, color: colors.text },
+  yogaLine: { fontFamily: font[600], fontSize: 13, color: colors.textMuted },
+  playRound: { width: 44, height: 44, borderRadius: 22, borderWidth: 2, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },
+  moodBox: { gap: 8, marginTop: 4 },
+  label: { fontFamily: font[700], fontSize: 14, color: colors.textMuted },
+  moods: { flexDirection: 'row', gap: 8 },
+  mood: { flex: 1, height: 48, borderRadius: 14, borderWidth: 2, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },
+  moodSelected: { borderColor: colors.yellow, backgroundColor: 'rgba(245,200,76,0.18)' },
+  moodEmoji: { fontSize: 24 },
+  moodLabel: { flex: 1, textAlign: 'center', fontFamily: font[700], fontSize: 12, color: colors.textSoft },
+  sheetBody: { gap: 10 },
+  sheetTitle: { fontFamily: font[800], fontSize: 18, color: colors.text, textAlign: 'center' },
+  chips: { flexDirection: 'row', gap: 8 },
+  chip: { flex: 1, paddingHorizontal: 4 },
+});

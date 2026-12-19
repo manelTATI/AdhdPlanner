@@ -17,6 +17,7 @@ import {
   TABLES,
   useProfile,
   useStore,
+  type ChatMessage,
   type Incoming,
   type State,
   type Table,
@@ -34,6 +35,11 @@ const isFatal = (e: unknown) =>
   typeof e === 'object' && e != null && 'code' in e && FATAL.some((re) => re.test(String((e as { code: unknown }).code)));
 
 const PAGE = 500;
+
+// A table that does not exist on the server yet (backend/supabase/phase3.sql not run): skip it
+// for now and keep its changes on the device, instead of stopping the whole sync.
+const isMissingTable = (e: unknown) =>
+  typeof e === 'object' && e != null && 'code' in e && ['42P01', 'PGRST205'].includes(String((e as { code: unknown }).code));
 
 let userId: string | null = null;
 let channel: RealtimeChannel | null = null;
@@ -230,6 +236,14 @@ function rowFor(s: State, uid: string, table: Table, id: string): Row | null {
         ? { ...base, amount: p.amount, reason: p.reason, ref_id: p.refId, created_at: p.createdAt, deleted_at: p.deletedAt }
         : null;
     }
+    case 'moods': {
+      const m = s.moods.find((x) => x.id === id);
+      return m ? { ...base, mood: m.mood, created_at: m.createdAt } : null;
+    }
+    case 'chat_messages': {
+      const c = s.chat.find((x) => x.id === id);
+      return c ? { ...base, role: c.role, text: c.text.slice(0, 2000), ideas: c.ideas, created_at: c.createdAt } : null;
+    }
   }
 }
 
@@ -253,7 +267,13 @@ async function upload(sb: SupabaseClient, uid: string) {
 
   for (const table of TABLES) {
     const list = rows.get(table) ?? [];
-    for (let i = 0; i < list.length; i += PAGE) await upsert(sb, table, list.slice(i, i + PAGE));
+    try {
+      for (let i = 0; i < list.length; i += PAGE) await upsert(sb, table, list.slice(i, i + PAGE));
+    } catch (e) {
+      if (!isMissingTable(e)) throw e;
+      for (const key of keys) if (key.startsWith(`${table}:`)) delete sent[key]; // keep them for later
+      continue;
+    }
     // Deletes are kept as a "deleted_at" mark, so your other devices hear about them too.
     for (const r of removals.get(table) ?? []) {
       const { error } = await sb.from(table).update({ deleted_at: r.at }).eq('id', r.id);
@@ -336,6 +356,20 @@ function toIncoming(table: Table, r: DbRow): Incoming {
           deletedAt: str(r.deleted_at),
         },
       };
+    case 'moods':
+      return { table, deleted, row: { id: r.id, mood: r.mood as 'okay', createdAt: String(r.created_at) } };
+    case 'chat_messages':
+      return {
+        table,
+        deleted,
+        row: {
+          id: r.id,
+          role: r.role === 'mochi' ? 'mochi' : 'user',
+          text: String(r.text),
+          ideas: Array.isArray(r.ideas) ? (r.ideas as ChatMessage['ideas']) : [],
+          createdAt: String(r.created_at),
+        },
+      };
     case 'profiles':
       return {
         table,
@@ -361,6 +395,7 @@ async function download(sb: SupabaseClient, uid: string) {
     let since = cursor ? new Date(Date.parse(cursor) - 5000).toISOString() : '1970-01-01T00:00:00Z';
     for (;;) {
       const { data, error } = await sb.from(table).select('*').gt('updated_at', since).order('updated_at').limit(PAGE);
+      if (error && isMissingTable(error)) break;
       if (error) throw error;
       if (userId !== uid) return;
       const rows = (data ?? []) as DbRow[];

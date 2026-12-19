@@ -46,6 +46,7 @@ export default function TabsLayout() {
         <Tabs.Screen name="index" options={{ title: "Today" }} />
         <Tabs.Screen name="brain-dump" options={{ title: "Brain dump" }} />
         <Tabs.Screen name="focus" options={{ title: "Focus" }} />
+        <Tabs.Screen name="relax" options={{ title: "Relax" }} />
         <Tabs.Screen name="me" options={{ title: "Me" }} />
         {/* Opens from the side menu and the bell on Today; not in the tab bar. */}
         <Tabs.Screen name="nudges" options={{ title: "Mochi's nudges", href: null }} />
