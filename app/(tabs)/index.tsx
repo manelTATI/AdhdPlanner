@@ -8,9 +8,10 @@ import { useShallow } from 'zustand/react/shallow';
 
 import { MochiAvatar } from '@/components/MochiAvatar';
 import { ProfilePhoto } from '@/components/ProfilePhoto';
+import { openMenu } from '@/components/SideMenu';
 import { StepsSheet } from '@/components/StepsSheet';
 import { TaskCard } from '@/components/TaskCard';
-import { Card, ProgressBar, Screen, Sheet } from '@/components/ui';
+import { Card, ProgressBar, Screen } from '@/components/ui';
 import { MAX_TODAY, selectDoneToday, selectOpenToday, useStore } from '@/data/store';
 import { colors, font, radius, space } from '@/theme';
 
@@ -36,7 +37,6 @@ export default function TodayScreen() {
   const completeTask = useStore((s) => s.completeTask);
   const undoTask = useStore((s) => s.undoTask);
 
-  const [menuOpen, setMenuOpen] = useState(false);
   const [stepsFor, setStepsFor] = useState<string | null>(null);
   const [showDone, setShowDone] = useState(false);
 
@@ -46,7 +46,7 @@ export default function TodayScreen() {
     <Screen scroll contentStyle={styles.content}>
       {/* 1. Header */}
       <View style={styles.header}>
-        <Pressable onPress={() => setMenuOpen(true)} accessibilityRole="button" accessibilityLabel="Menu" style={styles.menu}>
+        <Pressable onPress={openMenu} accessibilityRole="button" accessibilityLabel="Menu" style={styles.menu}>
           <View style={[styles.menuLine, { width: 16 }]} />
           <View style={[styles.menuLine, { width: 11 }]} />
           <View style={[styles.menuLine, { width: 16 }]} />
@@ -148,9 +148,6 @@ export default function TodayScreen() {
       )}
 
       <StepsSheet taskId={stepsFor} onClose={() => setStepsFor(null)} />
-      <Sheet visible={menuOpen} onClose={() => setMenuOpen(false)}>
-        <Text style={styles.sheetText}>More screens are coming soon 🌱</Text>
-      </Sheet>
     </Screen>
   );
 }

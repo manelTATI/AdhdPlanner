@@ -188,6 +188,9 @@ function rowFor(s: State, uid: string, table: Table, id: string): Row | null {
         points: s.score,
         level,
         seen_welcome_guide: s.guideSeen,
+        nudge_frequency: s.nudges.frequency,
+        quiet_start: s.nudges.quietStart,
+        quiet_end: s.nudges.quietEnd,
       };
     }
     case 'tasks': {
@@ -337,7 +340,16 @@ function toIncoming(table: Table, r: DbRow): Incoming {
       return {
         table,
         deleted: false,
-        row: { name: String(r.name ?? ''), guideSeen: r.seen_welcome_guide === true, avatarUrl: str(r.avatar_url) },
+        row: {
+          name: String(r.name ?? ''),
+          guideSeen: r.seen_welcome_guide === true,
+          avatarUrl: str(r.avatar_url),
+          nudges: {
+            frequency: r.nudge_frequency === 'rarely' || r.nudge_frequency === 'off' ? r.nudge_frequency : 'a_little',
+            quietStart: String(r.quiet_start ?? '22:00'),
+            quietEnd: String(r.quiet_end ?? '08:00'),
+          },
+        },
       };
   }
 }

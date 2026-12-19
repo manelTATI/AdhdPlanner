@@ -118,9 +118,15 @@ export function dayKey(date: Date | string = new Date()) {
 /** Placeholder id of the "points from before sync" row; it becomes your user id when you log in. */
 export const START_POINTS_ID = '00000000-0000-4000-8000-000000000000';
 
+export type NudgeFrequency = 'rarely' | 'a_little' | 'off';
+/** How often Mochi may nudge you, and the quiet hours (no nudges), as 'HH:MM'. */
+export type NudgeSettings = { frequency: NudgeFrequency; quietStart: string; quietEnd: string };
+export const DEFAULT_NUDGES: NudgeSettings = { frequency: 'a_little', quietStart: '22:00', quietEnd: '08:00' };
+
 type Data = {
   name: string;
   guideSeen: boolean;
+  nudges: NudgeSettings;
   lastOpenAt: string | null;
   tasks: Task[];
   thoughts: Thought[];
@@ -158,7 +164,7 @@ export type Incoming =
   | { table: 'thoughts'; row: Thought; deleted: boolean }
   | { table: 'focus_sessions'; row: FocusSession; deleted: boolean }
   | { table: 'points_log'; row: PointRow; deleted: boolean }
-  | { table: 'profiles'; row: { name: string; guideSeen: boolean; avatarUrl: string | null }; deleted: boolean };
+  | { table: 'profiles'; row: { name: string; guideSeen: boolean; avatarUrl: string | null; nudges: NudgeSettings }; deleted: boolean };
 
 type Actions = {
   /** 'full' when the task is for Today and Today already has 5 open tasks. */
@@ -172,6 +178,7 @@ type Actions = {
   linkThought: (thoughtId: string, taskId: string) => void;
   setGuideSeen: () => void;
   setName: (name: string) => void;
+  setNudges: (patch: Partial<NudgeSettings>) => void;
   /** Call once per app open; returns true when it has been 2+ days since the last open. */
   registerOpen: () => boolean;
 
@@ -276,6 +283,7 @@ function initialData(): Data {
   return {
     name: 'Manel',
     guideSeen: false,
+    nudges: DEFAULT_NUDGES,
     lastOpenAt: null,
     thoughts: [],
     sessions: [],
@@ -442,6 +450,7 @@ export const useStore = create<State>()(
           change((s) => ({ thoughts: s.thoughts.map((t) => (t.id === thoughtId ? { ...t, taskId } : t)) }), `thoughts:${thoughtId}`),
 
         setGuideSeen: () => change(() => ({ guideSeen: true }), PROFILE_KEY),
+        setNudges: (patch) => change((s) => ({ nudges: { ...s.nudges, ...patch } }), PROFILE_KEY),
         setName: (raw) => {
           const name = raw.trim().slice(0, 60);
           if (name) change(() => ({ name }), PROFILE_KEY);
@@ -492,7 +501,7 @@ export const useStore = create<State>()(
 
         applyIncoming: (rows, cursors) =>
           set((s) => {
-            let { tasks, thoughts, points, sessions, name, guideSeen, avatarUrl } = s;
+            let { tasks, thoughts, points, sessions, name, guideSeen, avatarUrl, nudges } = s;
             const isDirty = (key: string) => key in s.dirty;
             for (const inc of rows) {
               const key = `${inc.table}:${inc.table === 'profiles' ? 'me' : inc.row.id}`;
@@ -541,12 +550,13 @@ export const useStore = create<State>()(
                   if (inc.row.name) name = inc.row.name;
                   guideSeen = guideSeen || inc.row.guideSeen;
                   avatarUrl = inc.row.avatarUrl ?? avatarUrl;
+                  nudges = inc.row.nudges;
                   break;
                 }
               }
             }
             tasks = [...tasks].sort((a, b) => a.sortOrder - b.sortOrder);
-            const next = { tasks, thoughts, points, sessions, name, guideSeen, avatarUrl, cursors: { ...s.cursors, ...cursors } };
+            const next = { tasks, thoughts, points, sessions, name, guideSeen, avatarUrl, nudges, cursors: { ...s.cursors, ...cursors } };
             return { ...next, ...derive({ ...s, ...next }) };
           }),
 
@@ -580,6 +590,7 @@ export const useStore = create<State>()(
       partialize: (s): Data => ({
         name: s.name,
         guideSeen: s.guideSeen,
+        nudges: s.nudges,
         lastOpenAt: s.lastOpenAt,
         tasks: s.tasks,
         thoughts: s.thoughts,
@@ -654,6 +665,7 @@ function migrateFromPhase1(old: Phase1Data): Data {
   return {
     name: old.name || 'Manel',
     guideSeen: old.guideSeen,
+    nudges: DEFAULT_NUDGES,
     lastOpenAt: old.lastOpenAt,
     tasks,
     thoughts,

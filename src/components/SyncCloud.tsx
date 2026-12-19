@@ -6,11 +6,12 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 
-import { hasUnsyncedChanges, logOut, useAuth } from '@/data/auth';
+import { useAuth } from '@/data/auth';
 import { useSyncStatus } from '@/data/sync';
 import { syncConfigured } from '@/lib/env';
 import { colors, font } from '@/theme';
 
+import { LogOutPrompt, useLogOutFlow } from './LogOut';
 import { PrimaryButton, SecondaryButton, Sheet } from './ui';
 
 const TEXT = {
@@ -24,7 +25,6 @@ export function SyncCloud() {
   const status = useSyncStatus((s) => s.status);
   const email = useAuth((s) => s.session?.user.email ?? null);
   const [open, setOpen] = useState(false);
-  const [step, setStep] = useState<'info' | 'confirm' | 'unsynced'>('info');
   const reduceMotion = useReducedMotion();
 
   const spin = useSharedValue(0);
@@ -39,19 +39,8 @@ export function SyncCloud() {
   const spinStyle = useAnimatedStyle(() => ({ transform: [{ rotate: `${spin.get()}deg` }] }));
 
   const color = status === 'synced' ? colors.green : status === 'syncing' ? colors.textSoft : colors.textMuted;
-  const close = () => {
-    setOpen(false);
-    setStep('info');
-  };
-
-  const askLogOut = async () => {
-    setStep((await hasUnsyncedChanges()) ? 'unsynced' : 'confirm');
-  };
-  const doLogOut = async () => {
-    close();
-    await logOut();
-    router.replace('/login');
-  };
+  const close = () => setOpen(false);
+  const logOutFlow = useLogOutFlow(close);
 
   const label = email ? `Sync: ${status === 'synced' ? 'synced' : status === 'syncing' ? 'syncing' : 'saved on this device'}` : 'Saved on this device';
 
@@ -63,15 +52,15 @@ export function SyncCloud() {
         </Animated.View>
       </Pressable>
 
-      <Sheet visible={open} onClose={close}>
-        {step === 'info' && (
+      <Sheet visible={open} onClose={logOutFlow.cancel}>
+        {logOutFlow.step == null && (
           <View style={styles.body}>
             <Text style={styles.title}>{email ? '☁️ Sync' : '📱 On this device'}</Text>
             <Text style={styles.text}>{email ? TEXT[status] : TEXT.local}</Text>
             {email ? (
               <>
                 <Text style={styles.small}>Logged in as {email}</Text>
-                <SecondaryButton title="Log out" onPress={askLogOut} />
+                <SecondaryButton title="Log out" onPress={logOutFlow.ask} />
               </>
             ) : syncConfigured ? (
               <>
@@ -87,24 +76,7 @@ export function SyncCloud() {
             ) : null}
           </View>
         )}
-        {step === 'confirm' && (
-          <View style={styles.body}>
-            <Text style={styles.title}>Log out?</Text>
-            <Text style={styles.text}>Your tasks stay safe in your account.</Text>
-            <PrimaryButton title="Log out" onPress={doLogOut} />
-            <SecondaryButton title="Stay logged in" onPress={close} />
-          </View>
-        )}
-        {step === 'unsynced' && (
-          <View style={styles.body}>
-            <Text style={styles.title}>Almost saved 🌱</Text>
-            <Text style={styles.text}>
-              A few changes are still only on this device. Connect to the internet for a moment so they reach your account.
-            </Text>
-            <PrimaryButton title="Stay logged in" onPress={close} />
-            <SecondaryButton title="Log out anyway" onPress={doLogOut} />
-          </View>
-        )}
+        <LogOutPrompt step={logOutFlow.step} onCancel={logOutFlow.cancel} onConfirm={logOutFlow.confirm} />
       </Sheet>
     </>
   );
