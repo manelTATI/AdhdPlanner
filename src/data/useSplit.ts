@@ -1,51 +1,29 @@
-// "Split it for me": ask Mochi for 3 to 6 tiny steps, and hand them out one by one so they fade in.
-import { useEffect, useRef, useState } from 'react';
+// "Split it for me": tiny starter steps from simple rules (mochiBrain.ts), handed out one by one
+// so they fade in. Each new split of the same task gives a different version.
+import { useEffect, useRef } from 'react';
 
-import { MochiError, NAP_TEXT, REFUSAL_TEXT, splitTask } from '@/services/ai';
-
+import { splitSteps } from './mochiBrain';
 import type { Tag } from './store';
 
-const MESSAGES = {
-  offline: 'Mochi is napping offline 😴 Add steps by hand for now.',
-  login: 'Log in on the Me tab so Mochi can split tasks 🐾',
-  limit: NAP_TEXT,
-  refusal: REFUSAL_TEXT,
-  error: 'Mochi got a little tangled 🐾 Try again?',
-} as const;
-
 export function useSplit() {
-  const [thinking, setThinking] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const alive = useRef(true);
+  const rounds = useRef(new Map<string, number>());
 
   useEffect(() => {
-    alive.current = true;
     const list = timers.current;
-    return () => {
-      alive.current = false;
-      list.forEach(clearTimeout);
-    };
+    return () => list.forEach(clearTimeout);
   }, []);
 
-  /** `onStep` is called once per step, 250 ms apart. Returns false if it could not split. */
-  async function split(title: string, tag: Tag, onStep: (step: string, index: number) => void, onStart?: () => void) {
-    if (!title.trim() || thinking) return false;
-    setThinking(true);
-    setMessage(null);
-    try {
-      const steps = await splitTask(title.trim(), tag);
-      if (!alive.current) return false;
-      onStart?.();
-      steps.forEach((s, i) => timers.current.push(setTimeout(() => alive.current && onStep(s, i), i * 250)));
-      return true;
-    } catch (e) {
-      if (alive.current) setMessage(MESSAGES[e instanceof MochiError ? e.kind : 'error']);
-      return false;
-    } finally {
-      if (alive.current) setThinking(false);
-    }
+  /** `onStep` is called once per step, 250 ms apart. Returns how many steps there are. */
+  function split(title: string, tag: Tag, onStep: (step: string, index: number) => void) {
+    const key = title.trim().toLowerCase();
+    if (!key) return 0;
+    const round = rounds.current.get(key) ?? 0;
+    rounds.current.set(key, round + 1);
+    const steps = splitSteps(title, tag, round);
+    steps.forEach((s, i) => timers.current.push(setTimeout(() => onStep(s, i), i * 250)));
+    return steps.length;
   }
 
-  return { thinking, message, split };
+  return { split };
 }

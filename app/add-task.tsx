@@ -3,11 +3,10 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { Check, Plus, RotateCcw, Sparkles, X } from 'lucide-react-native';
 import { useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { MochiAvatar } from '@/components/MochiAvatar';
 import { MovingBackground } from '@/components/MovingBackground';
 import { Chip, PrimaryButton, Sheet } from '@/components/ui';
 import { MAX_TEXT, MAX_TODAY, selectOpenToday, suggestEmoji, TAGS, useStore, type Tag } from '@/data/store';
@@ -37,7 +36,7 @@ export default function AddTaskScreen() {
   const [addingStep, setAddingStep] = useState(false);
   const [list, setList] = useState<'today' | 'someday'>(todayFull ? 'someday' : 'today');
 
-  const { thinking, message: splitMessage, split } = useSplit();
+  const { split } = useSplit();
   const hasMochiSteps = steps.some((s) => s.fromMochi);
 
   const emoji = pickedEmoji ?? suggestEmoji(title);
@@ -50,13 +49,9 @@ export default function AddTaskScreen() {
   }
 
   function splitIt() {
-    void split(
-      title,
-      tag,
-      (text, i) => setSteps((s) => [...s, { id: Date.now() + i, title: text, done: false, fromMochi: true }]),
-      // Re-split: Mochi's earlier steps make way for the new ones; your own steps stay.
-      () => setSteps((s) => s.filter((x) => !x.fromMochi)),
-    );
+    // Re-split: Mochi's earlier steps make way for the new ones; your own steps stay.
+    setSteps((s) => s.filter((x) => !x.fromMochi));
+    split(title, tag, (text, i) => setSteps((s) => [...s, { id: Date.now() + i, title: text, done: false, fromMochi: true }]));
   }
 
   const removeStep = (id: number) => setSteps((s) => s.filter((x) => x.id !== id));
@@ -129,12 +124,12 @@ export default function AddTaskScreen() {
                 <Text style={styles.stepsTitle}>Small steps</Text>
                 <Pressable
                   onPress={splitIt}
-                  disabled={thinking || !title.trim()}
+                  disabled={!title.trim()}
                   accessibilityRole="button"
                   accessibilityLabel={hasMochiSteps ? 'Split it again' : 'Split it for me'}
-                  accessibilityState={{ disabled: thinking || !title.trim(), busy: thinking }}
+                  accessibilityState={{ disabled: !title.trim() }}
                   hitSlop={6}
-                  style={({ pressed }) => [styles.splitPill, (!title.trim() || thinking) && styles.splitOff, pressed && { opacity: 0.85 }]}
+                  style={({ pressed }) => [styles.splitPill, !title.trim() && styles.splitOff, pressed && { opacity: 0.85 }]}
                 >
                   {hasMochiSteps ? (
                     <RotateCcw size={14} color={colors.yellow} strokeWidth={2.4} />
@@ -145,14 +140,6 @@ export default function AddTaskScreen() {
                 </Pressable>
               </View>
               <Text style={styles.stepsHint}>Each step moves the bar a little. Tiny steps are fine.</Text>
-              {thinking && (
-                <View style={styles.thinking} accessibilityLiveRegion="polite">
-                  <MochiAvatar size={26} circle={32} mood="thinking" />
-                  <ActivityIndicator color={colors.yellow} />
-                  <Text style={styles.thinkingText}>Thinking… 🐾</Text>
-                </View>
-              )}
-              {splitMessage && !thinking && <Text style={styles.splitMessage}>{splitMessage}</Text>}
 
               {steps.map((step) => (
                 <Animated.View key={step.id} entering={FadeIn.duration(200)} exiting={FadeOut.duration(150)} layout={LinearTransition.duration(200)}>
@@ -325,9 +312,6 @@ const styles = StyleSheet.create({
   },
   splitOff: { opacity: 0.55 },
   splitText: { fontFamily: font[800], fontSize: 12, color: colors.yellow },
-  thinking: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  thinkingText: { fontFamily: font[700], fontSize: 14, color: colors.textSoft },
-  splitMessage: { fontFamily: font[600], fontSize: 14, color: colors.textSoft },
   stepEdit: { paddingVertical: 0, outlineWidth: 0 },
   stepDelete: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
   stepsHint: { fontFamily: font[400], fontSize: 13, color: colors.textSoft, marginTop: -4 },

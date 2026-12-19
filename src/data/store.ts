@@ -86,8 +86,6 @@ export type ChatMessage = {
   text: string;
   ideas: Idea[];
   createdAt: string;
-  /** Your message is waiting for Mochi's answer (for example while offline). Not synced. */
-  waiting?: boolean;
 };
 
 export type NewTask = { title: string; emoji: string; tag: Tag; steps: { title: string; done: boolean }[]; list: 'today' | 'someday' };
@@ -333,7 +331,7 @@ function allKeys(d: Data): RowKey[] {
     ...d.sessions.map((s): RowKey => `focus_sessions:${s.id}`),
     ...d.points.map((p): RowKey => `points_log:${p.id}`),
     ...d.moods.map((m): RowKey => `moods:${m.id}`),
-    ...d.chat.filter((c) => !c.waiting || c.role === 'user').map((c): RowKey => `chat_messages:${c.id}`),
+    ...d.chat.map((c): RowKey => `chat_messages:${c.id}`),
   ];
 }
 

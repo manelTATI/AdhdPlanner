@@ -21,13 +21,11 @@ import { MochiAvatar } from '@/components/MochiAvatar';
 import { MovingBackground } from '@/components/MovingBackground';
 import { tabBarHeight } from '@/components/TabBar';
 import { PrimaryButton } from '@/components/ui';
-import { answer, sendChat, setChatNotice, startChatRetry, useChatUi } from '@/data/chat';
+import { sendChat, setChatNotice, useChatUi } from '@/data/chat';
 import { MAX_TEXT, useStore, type ChatMessage, type Thought } from '@/data/store';
 import { stepTick } from '@/lib/feedback';
 import { keepFocusOnSubmit } from '@/lib/keepFocus';
 import { colors, font, radius, space } from '@/theme';
-
-startChatRetry();
 
 const DARK = colors.bg; // dark text on yellow
 
@@ -36,7 +34,6 @@ export default function BrainDumpScreen() {
   const [view, setView] = useState<'talk' | 'thoughts'>('talk');
   const count = useStore((s) => s.thoughts.length);
   const typing = useChatUi((s) => s.typing);
-  const napping = useChatUi((s) => s.napping);
   const keyboard = useKeyboardHeight();
 
   // Tab screens already end above the tab bar: leave room for the mini player (10 + 60) and a gap.
@@ -44,16 +41,12 @@ export default function BrainDumpScreen() {
   const restBottom = 10 + 60 + 10;
   const bottom = keyboard > 0 ? Math.max(8, keyboard - tabBarHeight(insets.bottom) + 8) : restBottom;
 
-  useEffect(() => {
-    void answer(); // anything left waiting from last time
-  }, []);
-
   return (
     <View style={styles.screen}>
       <MovingBackground />
       <View style={[styles.column, { paddingTop: insets.top + space.screen, paddingBottom: view === 'talk' ? bottom : 0 }]}>
         <View style={styles.header}>
-          <MochiAvatar size={44} circle={52} mood={typing ? 'thinking' : napping ? 'sleepy' : 'normal'} />
+          <MochiAvatar size={44} circle={52} mood={typing ? 'thinking' : 'normal'} />
           <View style={styles.headerText}>
             <Text style={styles.title} accessibilityRole="header">
               Brain dump
@@ -109,7 +102,7 @@ function useKeyboardHeight() {
 function Talk() {
   const chat = useStore((s) => s.chat);
   const name = useStore((s) => s.name);
-  const { typing, streamText, notice } = useChatUi();
+  const { typing, notice } = useChatUi();
   const [draft, setDraft] = useState('');
   const scroll = useRef<ScrollViewInstance>(null);
 
@@ -131,7 +124,7 @@ function Talk() {
         {chat.map((m) => (
           <Message key={m.id} message={m} />
         ))}
-        {typing && (streamText ? <Bubble role="mochi" text={streamText} /> : <TypingDots />)}
+        {typing && <TypingDots />}
         {!typing && notice && <Bubble role="mochi" text={notice} />}
       </ScrollView>
 
