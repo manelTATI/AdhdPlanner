@@ -7,7 +7,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { ProfilePhoto } from '@/components/ProfilePhoto';
 import { SyncCloud } from '@/components/SyncCloud';
 import { Card, ProgressBar, Screen } from '@/components/ui';
-import { dayKey, levelFor, useStore, type Task } from '@/data/store';
+import { dayKey, levelFor, selectName, useStore, type Task } from '@/data/store';
 import { colors, font, radius } from '@/theme';
 
 const WEEK_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -32,7 +32,7 @@ function dayTitle(key: string) {
 }
 
 export default function MeScreen() {
-  const name = useStore((s) => s.name);
+  const name = useStore(selectName);
   const score = useStore((s) => s.score);
   const goodDays = useStore((s) => s.goodDays.length);
   const focusMinutes = useStore((s) => s.focusMinutes);

@@ -22,7 +22,7 @@ import { MovingBackground } from '@/components/MovingBackground';
 import { tabBarHeight } from '@/components/TabBar';
 import { PrimaryButton } from '@/components/ui';
 import { sendChat, setChatNotice, useChatUi } from '@/data/chat';
-import { MAX_TEXT, useStore, type ChatMessage, type Thought } from '@/data/store';
+import { MAX_TEXT, selectName, useStore, type ChatMessage, type Thought } from '@/data/store';
 import { stepTick } from '@/lib/feedback';
 import { keepFocusOnSubmit } from '@/lib/keepFocus';
 import { colors, font, radius, space } from '@/theme';
@@ -101,7 +101,7 @@ function useKeyboardHeight() {
 
 function Talk() {
   const chat = useStore((s) => s.chat);
-  const name = useStore((s) => s.name);
+  const name = useStore(selectName);
   const { typing, notice } = useChatUi();
   const [draft, setDraft] = useState('');
   const scroll = useRef<ScrollViewInstance>(null);

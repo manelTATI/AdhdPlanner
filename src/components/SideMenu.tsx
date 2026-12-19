@@ -11,7 +11,7 @@ import Svg, { Path } from 'react-native-svg';
 import { create } from 'zustand';
 
 import { useHasNewNudge } from '@/data/nudges';
-import { levelFor, useStore } from '@/data/store';
+import { levelFor, selectName, useStore } from '@/data/store';
 import { colors, font } from '@/theme';
 
 import { MochiAvatar } from './MochiAvatar';
@@ -134,7 +134,7 @@ export function MenuEdgeSwipe() {
 }
 
 function MenuTop({ onPress }: { onPress: () => void }) {
-  const name = useStore((s) => s.name);
+  const name = useStore(selectName);
   const score = useStore((s) => s.score);
   const { stage, level } = levelFor(score);
   return (

@@ -9,7 +9,7 @@ import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 import { MochiAvatar } from '@/components/MochiAvatar';
 import { MovingBackground } from '@/components/MovingBackground';
 import { PrimaryButton, SecondaryButton } from '@/components/ui';
-import { useStore } from '@/data/store';
+import { selectName, useStore } from '@/data/store';
 import { colors, font } from '@/theme';
 
 type GuideCard = { emoji: string | null; title: string; what: string; why: string };
@@ -71,7 +71,7 @@ function finish() {
 
 export default function WelcomeGuide() {
   const insets = useSafeAreaInsets();
-  const name = useStore((s) => s.name);
+  const name = useStore(selectName);
   const list = cards(name);
   const [index, setIndex] = useState(0);
   const card = list[index];

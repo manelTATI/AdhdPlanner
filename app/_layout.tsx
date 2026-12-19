@@ -10,7 +10,7 @@ import { Platform, StyleSheet, View } from 'react-native';
 import { startAuth, useAuth } from '@/data/auth';
 import { useFocusHydrated } from '@/data/focus';
 import { startNudges } from '@/data/nudgeScheduler';
-import { useStoreHydrated } from '@/data/store';
+import { useStore, useStoreHydrated } from '@/data/store';
 import { startSync, stopSync } from '@/data/sync';
 import { createSessionFromUrl } from '@/lib/authLinks';
 import { colors, PHONE_WIDTH } from '@/theme';
@@ -41,6 +41,9 @@ export default function RootLayout() {
   const authReady = useAuth((s) => s.ready);
   const authHydrated = useSyncExternalStore(useAuth.persist.onFinishHydration, useAuth.persist.hasHydrated);
   useSyncFollowsLogin(storeReady);
+  useEffect(() => {
+    if (storeReady) useStore.getState().clearOldDemo(); // examples saved by older versions
+  }, [storeReady]);
 
   const ready = fontsLoaded && storeReady && focusReady && authReady && authHydrated;
 

@@ -7,6 +7,7 @@ import Animated, { FadeIn, FadeOutRight, LinearTransition } from 'react-native-r
 import { useShallow } from 'zustand/react/shallow';
 
 import { MochiAvatar } from '@/components/MochiAvatar';
+import { NameCard } from '@/components/NameCard';
 import { ProfilePhoto } from '@/components/ProfilePhoto';
 import { openMenu } from '@/components/SideMenu';
 import { useStartSheet } from '@/components/StartSheet';
@@ -14,7 +15,7 @@ import { StepsSheet } from '@/components/StepsSheet';
 import { TaskCard } from '@/components/TaskCard';
 import { Card, ProgressBar, Screen } from '@/components/ui';
 import { useHasNewNudge } from '@/data/nudges';
-import { MAX_TODAY, selectDoneToday, selectOpenToday, useStore } from '@/data/store';
+import { MAX_TODAY, selectDoneToday, selectOpenToday, selectName, useStore } from '@/data/store';
 import { colors, font, radius, space } from '@/theme';
 
 const MOCHI_LINES = [
@@ -32,7 +33,7 @@ function greeting(hour = new Date().getHours()) {
 }
 
 export default function TodayScreen() {
-  const name = useStore((s) => s.name);
+  const name = useStore(selectName);
   const score = useStore((s) => s.score);
   const open = useStore(useShallow(selectOpenToday)).slice(0, MAX_TODAY);
   const done = useStore(useShallow(selectDoneToday));
@@ -84,6 +85,8 @@ export default function TodayScreen() {
           <Text style={styles.scoreText}>{score}</Text>
         </Pressable>
       </View>
+
+      <NameCard />
 
       {/* 2. Today card */}
       <Card big style={styles.todayCard}>

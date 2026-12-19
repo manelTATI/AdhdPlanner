@@ -14,6 +14,8 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { colors } from '@/theme';
 
+import { findOldDemo } from './oldDemo';
+
 export const MAX_TODAY = 5;
 export const MAX_TEXT = 500;
 export const POINTS = { task: 10, step: 2, focusMinute: 1, relax: 5 } as const;
@@ -138,6 +140,8 @@ export const DEFAULT_NUDGES: NudgeSettings = { frequency: 'a_little', quietStart
 
 type Data = {
   name: string;
+  /** Mochi already asked your name on this device. */
+  nameAsked: boolean;
   guideSeen: boolean;
   nudges: NudgeSettings;
   lastOpenAt: string | null;
@@ -150,7 +154,7 @@ type Data = {
   chat: ChatMessage[];
   /** Good days kept from before sync (newer ones come from points and focus sessions). */
   oldGoodDays: string[];
-  /** False while the data is still only the first-launch examples. */
+  /** False until something is changed on this device. */
   touched: boolean;
 
   // Sync bookkeeping (see src/data/sync.ts).
@@ -196,6 +200,12 @@ type Actions = {
   linkThought: (thoughtId: string, taskId: string) => void;
   setGuideSeen: () => void;
   setName: (name: string) => void;
+  /** Delete a task for good. Points already earned stay. */
+  removeTask: (id: string) => void;
+  /** Take out the example tasks and points that older versions added. */
+  clearOldDemo: () => void;
+  /** "Not now" when Mochi asks your name. */
+  skipName: () => void;
   setNudges: (patch: Partial<NudgeSettings>) => void;
   /** A finished breathing pause: +5. */
   addRelaxWin: (minutes: number) => void;
@@ -212,7 +222,7 @@ type Actions = {
   // Used by sync.ts.
   /** Link this device's data to an account: everything here gets uploaded. */
   adopt: (userId: string) => void;
-  /** Empty the device (log out, or the account already has data and this is only the examples). */
+  /** Empty the device (log out, or the account already has data and nothing was changed here). */
   resetLocal: (ownerId: string | null) => void;
   applyIncoming: (rows: Incoming[], cursors: Partial<Record<Table, string>>) => void;
   /** Upload finished: forget these changes unless they changed again meanwhile. */
@@ -255,47 +265,6 @@ const stepRow = (title: string, done = false): Step => {
   return { id: newId(), title, done, doneAt: done ? now : null, scored: done, createdAt: now };
 };
 
-function seedData(): Pick<Data, 'tasks' | 'points' | 'oldGoodDays'> {
-  const now = new Date().toISOString();
-  let order = Date.now();
-  const task = (title: string, emoji: string, tag: Tag, steps: Step[], doneAt: string | null = null): Task => ({
-    id: newId(),
-    title,
-    emoji,
-    tag,
-    steps,
-    list: 'today',
-    doneAt,
-    sortOrder: order++,
-    createdAt: now,
-  });
-  const water = task('Drink a glass of water', '💧', 'easy', [stepRow('Fill a glass', true)], now);
-  return {
-    tasks: [
-      task('Revise chapter 3', '📚', 'study', [
-        stepRow('Open the book', true),
-        stepRow('Read pages 40 to 45'),
-        stepRow('Write 3 key points'),
-        stepRow('Quiz myself'),
-      ]),
-      task('Reply to teacher email', '✉️', 'work', [stepRow('Open the email'), stepRow('Write two lines')]),
-      water,
-      task('Tidy the desk', '🧹', 'home', [
-        stepRow('Clear the cups', true),
-        stepRow('Bin old papers', true),
-        stepRow('Stack the books'),
-        stepRow('Wipe the surface'),
-        stepRow('Put pens away'),
-      ]),
-    ],
-    points: [
-      { id: START_POINTS_ID, amount: 110, reason: 'start', refId: null, createdAt: now, deletedAt: null },
-      { id: newId(), amount: POINTS.task, reason: 'task', refId: water.id, createdAt: now, deletedAt: null },
-    ],
-    oldGoodDays: [],
-  };
-}
-
 const EMPTY_SYNC: Pick<Data, 'ownerId' | 'dirty' | 'deleted' | 'cursors' | 'avatarUrl' | 'avatarHave' | 'avatarPending'> = {
   ownerId: null,
   dirty: {},
@@ -309,6 +278,7 @@ const EMPTY_SYNC: Pick<Data, 'ownerId' | 'dirty' | 'deleted' | 'cursors' | 'avat
 function initialData(): Data {
   return {
     name: '',
+    nameAsked: false,
     guideSeen: false,
     nudges: DEFAULT_NUDGES,
     lastOpenAt: null,
@@ -316,8 +286,10 @@ function initialData(): Data {
     sessions: [],
     moods: [],
     chat: [],
+    tasks: [],
+    points: [],
+    oldGoodDays: [],
     touched: false,
-    ...seedData(),
     ...EMPTY_SYNC,
   };
 }
@@ -484,7 +456,30 @@ export const useStore = create<State>()(
         setNudges: (patch) => change((s) => ({ nudges: { ...s.nudges, ...patch } }), PROFILE_KEY),
         setName: (raw) => {
           const name = raw.trim().slice(0, 60);
-          if (name) change(() => ({ name }), PROFILE_KEY);
+          if (name) change(() => ({ name, nameAsked: true }), PROFILE_KEY);
+        },
+        skipName: () => set({ nameAsked: true }),
+
+        removeTask: (id) => {
+          const key: RowKey = `tasks:${id}`;
+          change((s) => ({ tasks: s.tasks.filter((t) => t.id !== id), deleted: { ...s.deleted, [key]: new Date().toISOString() } }), key);
+        },
+        clearOldDemo: () => {
+          const { taskIds, pointIds } = findOldDemo(get().tasks, get().points);
+          if (taskIds.length === 0 && pointIds.length === 0) return;
+          const now = new Date().toISOString();
+          set((s) => {
+            const tasks = s.tasks.filter((t) => !taskIds.includes(t.id));
+            const points = s.points.map((p) => (pointIds.includes(p.id) ? { ...p, deletedAt: now } : p));
+            const keys = taskIds.map((id): RowKey => `tasks:${id}`);
+            return {
+              tasks,
+              points,
+              deleted: { ...s.deleted, ...Object.fromEntries(keys.map((k) => [k, now])) },
+              dirty: mark(s.dirty, ...keys, ...pointIds.map((id): RowKey => `points_log:${id}`), PROFILE_KEY),
+              ...derive({ ...s, tasks, points } as State),
+            };
+          });
         },
 
         addRelaxWin: (minutes) => {
@@ -569,8 +564,6 @@ export const useStore = create<State>()(
           set((s) => {
             const empty: Data = {
               ...initialData(),
-              tasks: [],
-              points: [],
               guideSeen: s.guideSeen, // this device has already seen the guide
               lastOpenAt: s.lastOpenAt,
               ownerId,
@@ -681,6 +674,7 @@ export const useStore = create<State>()(
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (s): Data => ({
         name: s.name,
+        nameAsked: s.nameAsked,
         guideSeen: s.guideSeen,
         nudges: s.nudges,
         lastOpenAt: s.lastOpenAt,
@@ -758,6 +752,7 @@ function migrateFromPhase1(old: Phase1Data): Data {
   }
   return {
     name: old.name || '',
+    nameAsked: false,
     guideSeen: old.guideSeen,
     nudges: DEFAULT_NUDGES,
     lastOpenAt: old.lastOpenAt,
@@ -772,6 +767,11 @@ function migrateFromPhase1(old: Phase1Data): Data {
     ...EMPTY_SYNC,
   };
 }
+
+/** Older versions saved this name for everyone, so it only counts once the person has typed it. */
+const OLD_DEFAULT_NAME = 'Manel';
+/** Your name, or '' when the app does not know it yet. */
+export const selectName = (s: Pick<State, 'name' | 'nameAsked'>) => (s.name === OLD_DEFAULT_NAME && !s.nameAsked ? '' : s.name);
 
 type TaskData = Pick<State, 'tasks'>;
 export const selectOpenToday = (s: TaskData) => s.tasks.filter((t) => t.list === 'today' && !t.doneAt);

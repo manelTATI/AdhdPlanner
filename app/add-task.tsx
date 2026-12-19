@@ -20,6 +20,9 @@ const TAG_ORDER: Tag[] = ['study', 'work', 'home', 'easy'];
 
 type DraftStep = { id: number; title: string; done: boolean; fromMochi?: boolean };
 
+/** Back to where you were, or Today after a page refresh (nothing to go back to). */
+const leave = () => (router.canGoBack() ? router.back() : router.replace('/'));
+
 export default function AddTaskScreen() {
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ text?: string; thoughtId?: string }>();
@@ -61,7 +64,7 @@ export default function AddTaskScreen() {
     const result = addTask({ title, emoji, tag, list, steps: [...kept, ...(stepDraft.trim() ? [{ title: stepDraft, done: false }] : [])] });
     if (!result.ok) return;
     if (params.thoughtId) linkThought(params.thoughtId, result.id);
-    router.back();
+    leave();
   }
 
   return (
@@ -71,7 +74,7 @@ export default function AddTaskScreen() {
         <View style={[styles.fill, { paddingTop: insets.top + space.screen, paddingBottom: insets.bottom + space.screen }]}>
           {/* Header */}
           <View style={styles.header}>
-            <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Close" style={styles.close}>
+            <Pressable onPress={leave} accessibilityRole="button" accessibilityLabel="Close" style={styles.close}>
               <X size={22} color={colors.text} strokeWidth={2.2} />
             </Pressable>
             <Text style={styles.headerTitle} accessibilityRole="header">

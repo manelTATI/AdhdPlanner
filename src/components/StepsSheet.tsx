@@ -1,5 +1,6 @@
 // Bottom sheet with a task's steps. Ticking a step gives +2 points and moves its bar.
-import { Check, Sparkles } from 'lucide-react-native';
+import { Check, Sparkles, Trash2 } from 'lucide-react-native';
+import { useState } from 'react';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -14,7 +15,16 @@ export function StepsSheet({ taskId, onClose }: { taskId: string | null; onClose
   const toggleStep = useStore((s) => s.toggleStep);
   const addSteps = useStore((s) => s.addSteps);
   const done = task?.steps.filter((s) => s.done).length ?? 0;
+  const removeTask = useStore((s) => s.removeTask);
   const { split } = useSplit();
+  // The first tap asks, the second one deletes.
+  const [askDelete, setAskDelete] = useState<string | null>(null);
+  const asking = task != null && askDelete === task.id;
+
+  const close = () => {
+    setAskDelete(null);
+    onClose();
+  };
 
   const splitIt = () => {
     if (!task) return;
@@ -23,7 +33,7 @@ export function StepsSheet({ taskId, onClose }: { taskId: string | null; onClose
   };
 
   return (
-    <Sheet visible={!!task} onClose={onClose}>
+    <Sheet visible={!!task} onClose={close}>
       {task && (
         <>
           <View style={styles.header}>
@@ -67,6 +77,18 @@ export function StepsSheet({ taskId, onClose }: { taskId: string | null; onClose
               <Text style={styles.splitText}>Split it</Text>
             </Pressable>
           )}
+          <Pressable
+            onPress={() => {
+              if (!asking) return setAskDelete(task.id);
+              removeTask(task.id);
+              close();
+            }}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.remove, pressed && { opacity: 0.85 }]}
+          >
+            <Trash2 size={16} color={colors.textSoft} strokeWidth={2.2} />
+            <Text style={styles.removeText}>{asking ? 'Tap again to delete' : 'Delete task'}</Text>
+          </Pressable>
         </>
       )}
     </Sheet>
@@ -111,5 +133,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: colors.line,
   },
+  remove: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 44 },
+  removeText: { fontFamily: font[700], fontSize: 14, color: colors.textSoft },
   splitText: { fontFamily: font[800], fontSize: 14, color: colors.yellow },
 });

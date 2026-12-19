@@ -132,6 +132,7 @@ function run(): Promise<void> {
       await syncPhoto(sb, uid); // a new photo from here goes up first, so the profile row points at it
       await upload(sb, uid);
       await download(sb, uid);
+      if (userId === uid) useStore.getState().clearOldDemo(); // examples saved by older versions
       await syncPhoto(sb, uid); // a new photo from another device comes down
       if (userId !== uid) return; // logged out meanwhile
       // Keep the profile's points/level in step with the points log.
@@ -168,7 +169,7 @@ async function link(sb: SupabaseClient, uid: string) {
   if (error) throw error;
   const st = useStore.getState();
   if (data && !st.touched) {
-    // The account already has your data, and this device only has the example tasks: use the account's.
+    // The account already has your data, and nothing was changed on this device: use the account's.
     st.resetLocal(uid);
   } else {
     // Copy everything on this device into the account, so nothing is lost.

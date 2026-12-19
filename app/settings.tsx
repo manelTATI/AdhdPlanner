@@ -11,12 +11,12 @@ import { Card, PrimaryButton, Screen, SecondaryButton, Sheet } from '@/component
 import { choosePassword, MIN_PASSWORD, useAuth } from '@/data/auth';
 import { usePlayer } from '@/data/player';
 import { PLAYLIST_NAME } from '@/data/tracks';
-import { useStore } from '@/data/store';
+import { selectName, useStore } from '@/data/store';
 import { syncConfigured } from '@/lib/env';
 import { colors, font } from '@/theme';
 
 export default function SettingsScreen() {
-  const name = useStore((s) => s.name);
+  const name = useStore(selectName);
   const setName = useStore((s) => s.setName);
   const email = useAuth((s) => s.session?.user.email ?? null);
   const [draftName, setDraftName] = useState(name);
