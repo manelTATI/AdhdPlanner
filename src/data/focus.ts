@@ -31,8 +31,8 @@ type FocusState = {
   start: (kind: FocusKind) => void;
   pause: () => void;
   resume: () => void;
-  /** Stop before the end: the minutes done still count, the plant keeps what it grew. */
-  stopEarly: () => void;
+  /** Stop before the end: the minutes done still count, the plant keeps what it grew. Returns those minutes. */
+  stopEarly: () => number;
   /** Called when the clock reaches zero. */
   complete: () => void;
   /** After a 2-minute start, carry on with a full 25. */
@@ -47,7 +47,9 @@ export const plantGrowth = (doneFraction: number) => 0.3 + 0.7 * Math.max(0, Mat
 
 /** Saves the focus session (+1 point per minute). */
 function award(ms: number, kind: FocusKind, taskId: string | null) {
-  useStore.getState().addFocusMinutes(Math.round(ms / MIN), { kind: kind === 2 ? '2' : '25', taskId });
+  const minutes = Math.round(ms / MIN);
+  useStore.getState().addFocusMinutes(minutes, { kind: kind === 2 ? '2' : '25', taskId });
+  return minutes;
 }
 
 export const useFocus = create<FocusState>()(
@@ -81,10 +83,11 @@ export const useFocus = create<FocusState>()(
         },
         stopEarly: () => {
           const s = get();
-          if (s.mode !== 'running' && s.mode !== 'paused') return;
+          if (s.mode !== 'running' && s.mode !== 'paused') return 0;
           const done = durationOf(s.kind) - remaining();
-          award(done, s.kind, s.taskId);
+          const minutes = award(done, s.kind, s.taskId);
           set({ mode: 'idle', endsAt: null, remainingMs: null, growth: plantGrowth(done / durationOf(s.kind)) });
+          return minutes;
         },
         complete: () => {
           const s = get();

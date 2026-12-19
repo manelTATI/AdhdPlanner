@@ -7,6 +7,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { useShallow } from 'zustand/react/shallow';
 
+import { TAB_SCROLL_BOTTOM } from '@/components/MiniPlayer';
 import { MochiAvatar } from '@/components/MochiAvatar';
 import { FrequencyPicker, QuietHours } from '@/components/NudgeControls';
 import { Card, PrimaryButton, Screen, SecondaryButton } from '@/components/ui';
@@ -189,7 +190,7 @@ function BobbingMochi() {
 }
 
 const styles = StyleSheet.create({
-  content: { gap: 14, paddingBottom: 170 },
+  content: { gap: 14, paddingBottom: TAB_SCROLL_BOTTOM },
   back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginLeft: -10, marginBottom: -6 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   mochiGlow: { borderRadius: 42, boxShadow: '0px 0px 24px rgba(242,166,90,0.55)' },

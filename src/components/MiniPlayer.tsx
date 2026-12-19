@@ -22,6 +22,10 @@ import { usePlayer } from '@/data/player';
 import { trackById } from '@/data/tracks';
 import { colors, font } from '@/theme';
 
+export const PLAYER_HEIGHT = 60;
+/** Bottom padding for scroll screens in the tabs, so the last item always scrolls above the player. */
+export const TAB_SCROLL_BOTTOM = 110 + PLAYER_HEIGHT + 12;
+
 export function MiniPlayer() {
   const insets = useSafeAreaInsets();
   const playing = usePlayer((s) => s.playing);
@@ -150,7 +154,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 20,
     right: 20,
-    height: 60,
+    height: PLAYER_HEIGHT,
     borderRadius: 18,
     boxShadow: '0px 8px 22px rgba(0,0,0,0.35)',
   },

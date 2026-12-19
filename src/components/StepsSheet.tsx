@@ -10,7 +10,7 @@ import { useSplit } from '@/data/useSplit';
 import { stepTick } from '@/lib/feedback';
 import { colors, font } from '@/theme';
 
-export function StepsSheet({ taskId, onClose }: { taskId: string | null; onClose: () => void }) {
+export function StepsSheet({ taskId, onClose, onAllDone }: { taskId: string | null; onClose: () => void; onAllDone: (taskId: string) => void }) {
   const task = useStore((s) => s.tasks.find((t) => t.id === taskId));
   const toggleStep = useStore((s) => s.toggleStep);
   const addSteps = useStore((s) => s.addSteps);
@@ -54,6 +54,11 @@ export function StepsSheet({ taskId, onClose }: { taskId: string | null; onClose
                     onPress={() => {
                       if (!step.done) stepTick();
                       toggleStep(task.id, step.id);
+                      // That was the last open step: the whole task is done. Close first, so you see it happen.
+                      if (!step.done && done + 1 === task.steps.length && !task.doneAt) {
+                        close();
+                        onAllDone(task.id);
+                      }
                     }}
                     accessibilityRole="checkbox"
                     accessibilityState={{ checked: step.done }}

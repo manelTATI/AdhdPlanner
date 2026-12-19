@@ -6,6 +6,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 
+import { TAB_SCROLL_BOTTOM } from '@/components/MiniPlayer';
 import { Chip, PrimaryButton, Screen, Sheet } from '@/components/ui';
 import { breathAt, LENGTHS, MOODS, PATTERNS, PHASE_LABEL, useRelaxSettings, YOGA, type BreathPhase } from '@/data/relax';
 import { dayKey, useStore } from '@/data/store';
@@ -215,7 +216,7 @@ function MoodPicker() {
 }
 
 const styles = StyleSheet.create({
-  content: { gap: 14, paddingBottom: 170 },
+  content: { gap: 14, paddingBottom: TAB_SCROLL_BOTTOM },
   header: { gap: 4 },
   title: { fontFamily: font[800], fontSize: 26, color: colors.text },
   subtitle: { fontFamily: font[400], fontSize: 14, color: colors.textSoft },

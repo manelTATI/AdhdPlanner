@@ -2,7 +2,7 @@
 // Slides in 40 px and fades 0.4 → 1 over 0.35 s (Reduce motion: no slide). The dim overlay closes it.
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, type Href } from 'expo-router';
-import { Award, Bell, Flag, Gift, Leaf, Lightbulb, ListChecks, Settings, Timer, type LucideIcon } from 'lucide-react-native';
+import { Award, Bell, Flag, Gift, Leaf, Lightbulb, ListChecks, Moon, Settings, Timer, type LucideIcon } from 'lucide-react-native';
 import { useEffect, useId, useState } from 'react';
 import { BackHandler, PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
@@ -11,7 +11,8 @@ import Svg, { Path } from 'react-native-svg';
 import { create } from 'zustand';
 
 import { useHasNewNudge } from '@/data/nudges';
-import { levelFor, selectName, useStore } from '@/data/store';
+import { jumpToSomeday } from '@/data/somedayUi';
+import { levelFor, selectName, selectSomeday, useStore } from '@/data/store';
 import { colors, font } from '@/theme';
 
 import { MochiAvatar } from './MochiAvatar';
@@ -24,9 +25,10 @@ const closeMenu = () => useMenu.setState({ open: false });
 const WIDTH = 296;
 const DURATION = 350;
 
-type Row = { label: string; icon: LucideIcon; to?: Href; badge?: 'NEW' | 'soon'; dot?: boolean; soonText?: string };
+type Row = { label: string; icon: LucideIcon; to?: Href; someday?: boolean; badge?: 'NEW' | 'soon'; dot?: boolean; soonText?: string };
 const ROWS: Row[] = [
   { label: 'Today', icon: ListChecks, to: '/' },
+  { label: 'Someday', icon: Moon, to: '/', someday: true },
   { label: 'Brain dump', icon: Lightbulb, to: '/brain-dump' },
   { label: 'Focus', icon: Timer, to: '/focus' },
   { label: "Mochi's nudges", icon: Bell, to: '/nudges', badge: 'NEW' },
@@ -36,6 +38,8 @@ const ROWS: Row[] = [
   { label: 'Achievements', icon: Award, to: '/me' },
   { label: 'Settings', icon: Settings, to: '/settings' },
 ];
+
+const ME_ROW: Row = { label: 'Me', icon: Award, to: '/me' };
 
 /** The menu itself, drawn over the tabs. Put it once in the tabs layout. */
 export function SideMenu() {
@@ -73,6 +77,10 @@ export function SideMenu() {
   }));
 
   const go = (row: Row) => {
+    if (row.someday) {
+      if (selectSomeday(useStore.getState()).length === 0) return setNote('Nothing in Someday right now 🌙');
+      jumpToSomeday();
+    }
     if (row.to) {
       closeMenu();
       router.navigate(row.to);
@@ -101,7 +109,7 @@ export function SideMenu() {
           contentContainerStyle={[styles.content, { paddingTop: insets.top + 34, paddingBottom: insets.bottom + 24 }]}
           showsVerticalScrollIndicator={false}
         >
-          <MenuTop onPress={() => go(ROWS[7])} />
+          <MenuTop onPress={() => go(ME_ROW)} />
           <View style={styles.rows}>
             {ROWS.map((row) => (
               <MenuRow key={row.label} row={row.to === '/nudges' ? { ...row, dot: hasNewNudge } : row} onPress={() => go(row)} />

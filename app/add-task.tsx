@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MovingBackground } from '@/components/MovingBackground';
 import { Chip, PrimaryButton, Sheet } from '@/components/ui';
 import { MAX_TEXT, MAX_TODAY, selectOpenToday, suggestEmoji, TAGS, useStore, type Tag } from '@/data/store';
+import { guessTag } from '@/data/mochiBrain';
 import { useSplit } from '@/data/useSplit';
 import { stepTick } from '@/lib/feedback';
 import { keepFocusOnSubmit } from '@/lib/keepFocus';
@@ -33,17 +34,19 @@ export default function AddTaskScreen() {
   const [title, setTitle] = useState(params.text ?? '');
   const [pickedEmoji, setPickedEmoji] = useState<string | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
-  const [tag, setTag] = useState<Tag>('study');
+  const [pickedTag, setPickedTag] = useState<Tag | null>(null);
   const [steps, setSteps] = useState<DraftStep[]>([]);
   const [stepDraft, setStepDraft] = useState('');
   const [addingStep, setAddingStep] = useState(false);
-  const [list, setList] = useState<'today' | 'someday'>(todayFull ? 'someday' : 'today');
+  const [pickedList, setPickedList] = useState<'today' | 'someday'>('today');
+  const [fullTaps, setFullTaps] = useState(0);
 
   const { split } = useSplit();
   const hasMochiSteps = steps.some((s) => s.fromMochi);
 
   const emoji = pickedEmoji ?? suggestEmoji(title);
-  const showFull = list === 'today' && todayFull;
+  const tag = pickedTag ?? guessTag(title); // guessed until you tap a type yourself
+  const list = todayFull ? 'someday' : pickedList;
 
   function commitStep() {
     const text = stepDraft.trim();
@@ -116,7 +119,7 @@ export default function AddTaskScreen() {
               <Text style={styles.label}>Type</Text>
               <View style={styles.chips} accessibilityRole="radiogroup">
                 {TAG_ORDER.map((t) => (
-                  <Chip key={t} label={`${TAGS[t].emoji} ${TAGS[t].label}`} selected={tag === t} onPress={() => setTag(t)} style={styles.chip} />
+                  <Chip key={t} label={`${TAGS[t].emoji} ${TAGS[t].label}`} selected={tag === t} onPress={() => setPickedTag(t)} style={styles.chip} />
                 ))}
               </View>
             </View>
@@ -213,7 +216,7 @@ export default function AddTaskScreen() {
                 {(['today', 'someday'] as const).map((l) => (
                   <Pressable
                     key={l}
-                    onPress={() => setList(l)}
+                    onPress={() => (l === 'today' && todayFull ? setFullTaps((n) => n + 1) : setPickedList(l))}
                     accessibilityRole="radio"
                     accessibilityState={{ selected: list === l }}
                     style={({ pressed }) => [styles.listButton, list === l && styles.listSelected, pressed && { opacity: 0.85 }]}
@@ -222,15 +225,18 @@ export default function AddTaskScreen() {
                   </Pressable>
                 ))}
               </View>
-              {showFull && (
-                <Pressable onPress={() => setList('someday')} accessibilityRole="button">
-                  <Text style={styles.full}>Today is full. Save it for Someday?</Text>
-                </Pressable>
+              {todayFull && (
+                // A new key fades the line in again each time you tap Today.
+                <Animated.View key={fullTaps} entering={FadeIn.duration(300)}>
+                  <Text style={styles.full} accessibilityLiveRegion="polite">
+                    Today is full. Save it for Someday?
+                  </Text>
+                </Animated.View>
               )}
             </View>
           </ScrollView>
 
-          <PrimaryButton title="Add task" onPress={onSave} disabled={!title.trim() || showFull} style={styles.save} />
+          <PrimaryButton title="Add task" onPress={onSave} disabled={!title.trim()} style={styles.save} />
         </View>
       </KeyboardAvoidingView>
 

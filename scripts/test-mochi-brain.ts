@@ -1,7 +1,7 @@
 // Checks Mochi's simple rules. Run: node --experimental-strip-types scripts/test-mochi-brain.ts
 import assert from 'node:assert/strict';
 
-import { chatReply, detectLang, findIdeas, pickStart, splitSteps } from '../src/data/mochiBrain.ts';
+import { chatReply, detectLang, findIdeas, guessTag, pickStart, splitSteps } from '../src/data/mochiBrain.ts';
 
 // Split it: 3 to 6 short steps; a different version on "Split again"; matched by words in the title.
 for (const [title, tag] of [['Write history essay', 'study'], ['Reply to teacher email', 'work'], ['Tidy the desk', 'home'], ['Water plants', 'easy'], ['Prepare slides', 'work']] as const) {
@@ -30,9 +30,18 @@ assert.match(pickStart(tasks, { mood: 'stressed' })!.reason, /gentle/);
 // Chat: ideas from a messy list, never ones you already have; plain thoughts just get saved.
 assert.deepEqual(
   findIdeas('exam friday, laundry, call grandma').map((i) => `${i.emoji} ${i.title} ${i.tag}`),
-  ['📚 Exam friday study', '🧺 Laundry home', '📞 Call grandma easy'],
+  ['📚 Exam friday study', '🧺 Laundry home', '📞 Call grandma work'],
 );
 assert.deepEqual(findIdeas('I need to email Sam and buy milk', ['Buy milk']).map((i) => i.title), ['Email Sam']);
+assert.deepEqual(
+  findIdeas('I need to finish my report and also buy a gift for my sister and call the dentist').map((i) => i.title),
+  ['Finish my report', 'Buy a gift for my sister', 'Call the dentist'],
+);
+assert.deepEqual(findIdeas('also then I have to water the plants, plus I must rest, I want to walk').map((i) => i.title), ['Water the plants', 'Rest', 'Walk']);
+// The type is guessed from the title; nothing matches: Easy.
+for (const [title, tag] of [['Buy milk', 'home'], ['Pay rent', 'home'], ['Revise chapter 3', 'study'], ['Email Sam', 'work'], ['Call the bank', 'work'], ['Walk the dog', 'easy'], ['Something', 'easy'], ['', 'easy']] as const) {
+  assert.equal(guessTag(title), tag, title);
+}
 assert.equal(chatReply('I feel weird today').ideas.length, 0);
 assert.equal(chatReply('exam friday, laundry, call grandma').ideas.length, 3);
 assert.match(chatReply('so stressed about everything').reply, /tiny piece/);

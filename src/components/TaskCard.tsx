@@ -3,51 +3,53 @@
 // Tap the card: steps sheet. Tap "⏱ 2 min": Focus in 2-minute mode.
 import { router } from 'expo-router';
 import { Check } from 'lucide-react-native';
-import { useState } from 'react';
+import { useEffect } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 
 import { ProgressBar } from '@/components/ui';
 import { TAGS, type Task } from '@/data/store';
-import { stepTick } from '@/lib/feedback';
 import { colors, font, radius } from '@/theme';
 
-type Props = { task: Task; onComplete: () => void; onOpen: () => void };
+type Props = {
+  task: Task;
+  /** The task is being finished: pop and fill the circle. */
+  finishing: boolean;
+  onCheck: () => void;
+  onOpen: () => void;
+  onLongPress: () => void;
+};
 
-export function TaskCard({ task, onComplete, onOpen }: Props) {
+export function TaskCard({ task, finishing, onCheck, onOpen, onLongPress }: Props) {
   const reduceMotion = useReducedMotion();
-  const [checking, setChecking] = useState(false);
   const pop = useSharedValue(1);
   const popStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
 
   const doneSteps = task.steps.filter((s) => s.done).length;
   const tag = TAGS[task.tag];
 
-  function onCheck() {
-    if (checking) return;
-    setChecking(true);
-    stepTick();
-    if (reduceMotion) return onComplete();
-    pop.set(withSequence(withTiming(1.15, { duration: 120 }), withTiming(1, { duration: 140 })));
-    setTimeout(onComplete, 320); // let the pop show before the card slides away
-  }
+  useEffect(() => {
+    if (finishing && !reduceMotion) pop.set(withSequence(withTiming(1.15, { duration: 120 }), withTiming(1, { duration: 140 })));
+  }, [finishing, pop, reduceMotion]);
 
   return (
     <Pressable
       onPress={onOpen}
+      onLongPress={onLongPress}
       accessibilityRole="button"
       accessibilityLabel={`${task.title}. Open steps`}
+      accessibilityHint="Hold to move it to Someday"
       style={({ pressed }) => [styles.card, pressed && { opacity: 0.92 }]}
     >
       <Pressable
         onPress={onCheck}
         accessibilityRole="checkbox"
-        accessibilityState={{ checked: checking }}
+        accessibilityState={{ checked: finishing }}
         accessibilityLabel={`Mark ${task.title} as done`}
         style={styles.checkArea}
       >
-        <Animated.View style={[styles.circle, checking && styles.circleDone, popStyle]}>
-          {checking && <Check size={16} color={colors.bg} strokeWidth={3} />}
+        <Animated.View style={[styles.circle, finishing && styles.circleDone, popStyle]}>
+          {finishing && <Check size={16} color={colors.bg} strokeWidth={3} />}
         </Animated.View>
       </Pressable>
 
@@ -96,6 +98,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.card,
     padding: 14,
     paddingLeft: 6,
+    userSelect: 'none', // holding a card must not select its text on web
   },
   checkArea: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   circle: {

@@ -17,6 +17,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { PLAYER_HEIGHT } from '@/components/MiniPlayer';
 import { MochiAvatar } from '@/components/MochiAvatar';
 import { MovingBackground } from '@/components/MovingBackground';
 import { tabBarHeight } from '@/components/TabBar';
@@ -36,9 +37,9 @@ export default function BrainDumpScreen() {
   const typing = useChatUi((s) => s.typing);
   const keyboard = useKeyboardHeight();
 
-  // Tab screens already end above the tab bar: leave room for the mini player (10 + 60) and a gap.
+  // Tab screens already end above the tab bar: leave room for the mini player and a gap.
   // While typing, sit just above the keyboard (it covers the tab bar too).
-  const restBottom = 10 + 60 + 10;
+  const restBottom = 10 + PLAYER_HEIGHT + 12;
   const bottom = keyboard > 0 ? Math.max(8, keyboard - tabBarHeight(insets.bottom) + 8) : restBottom;
 
   return (
@@ -180,6 +181,7 @@ function Bubble({ role, text }: { role: 'user' | 'mochi'; text: string }) {
 function IdeaRow({ messageId, index }: { messageId: string; index: number }) {
   const idea = useStore((s) => s.chat.find((c) => c.id === messageId)?.ideas[index]);
   const toggleIdea = useStore((s) => s.toggleIdea);
+  const inSomeday = useStore((s) => !!idea?.taskId && s.tasks.some((t) => t.id === idea.taskId && t.list === 'someday'));
   if (!idea) return null;
   const added = !!idea.taskId;
 
@@ -198,11 +200,11 @@ function IdeaRow({ messageId, index }: { messageId: string; index: number }) {
       <Pressable
         onPress={onPress}
         accessibilityRole="button"
-        accessibilityLabel={added ? `Added: ${idea.title}. Tap to undo` : `Add to Today: ${idea.title}`}
+        accessibilityLabel={added ? `${inSomeday ? 'In Someday' : 'Added'}: ${idea.title}. Tap to undo` : `Add to Today: ${idea.title}`}
         hitSlop={4}
         style={({ pressed }) => [styles.ideaButton, added ? styles.ideaAdded : styles.ideaAdd, pressed && { opacity: 0.85 }]}
       >
-        <Text style={[styles.ideaButtonText, added && styles.ideaAddedText]}>{added ? 'Added ✓' : '+ Today'}</Text>
+        <Text style={[styles.ideaButtonText, added && styles.ideaAddedText]}>{inSomeday ? 'In Someday ✓' : added ? 'Added ✓' : '+ Today'}</Text>
       </Pressable>
     </View>
   );

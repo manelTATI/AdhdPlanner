@@ -46,19 +46,24 @@ export function QuietHours() {
   return (
     <>
       <Text style={styles.hint}>No nudges at all in this time.</Text>
-      <TimeStepper label="From" value={nudges.quietStart} onChange={(quietStart) => setNudges({ quietStart })} />
-      <TimeStepper label="To" value={nudges.quietEnd} onChange={(quietEnd) => setNudges({ quietEnd })} />
+      <TimeStepper label="From" value={nudges.quietStart} other={nudges.quietEnd} onChange={(quietStart) => setNudges({ quietStart })} />
+      <TimeStepper label="To" value={nudges.quietEnd} other={nudges.quietStart} onChange={(quietEnd) => setNudges({ quietEnd })} />
     </>
   );
 }
 
-function TimeStepper({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+function TimeStepper({ label, value, other, onChange }: { label: string; value: string; other: string; onChange: (v: string) => void }) {
+  // From and To are never the same: step over the other one.
+  const step = (minutes: number) => {
+    const next = shiftTime(value, minutes);
+    onChange(next === other ? shiftTime(next, minutes) : next);
+  };
   return (
     <Stepper
       label={label}
       value={value}
-      onLess={() => onChange(shiftTime(value, -30))}
-      onMore={() => onChange(shiftTime(value, 30))}
+      onLess={() => step(-30)}
+      onMore={() => step(30)}
       lessLabel={`${label} 30 minutes earlier`}
       moreLabel={`${label} 30 minutes later`}
     />

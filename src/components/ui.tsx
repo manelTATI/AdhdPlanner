@@ -1,7 +1,7 @@
 // Small shared building blocks: Card, ProgressBar, buttons, Chip, Screen, Sheet.
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { useEffect } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -75,7 +75,17 @@ export function Chip({ label, selected, onPress, style }: { label: string; selec
 }
 
 /** A dark screen with the moving background. Scrolls when `scroll` is set. */
-export function Screen({ children, scroll, contentStyle }: { children: ReactNode; scroll?: boolean; contentStyle?: StyleProp<ViewStyle> }) {
+export function Screen({
+  children,
+  scroll,
+  scrollRef,
+  contentStyle,
+}: {
+  children: ReactNode;
+  scroll?: boolean;
+  scrollRef?: Ref<ScrollViewInstance>;
+  contentStyle?: StyleProp<ViewStyle>;
+}) {
   const insets = useSafeAreaInsets();
   // Longhand paddings only: on web a `padding` shorthand here would beat a screen's own paddingBottom.
   const pad = [{ paddingTop: insets.top + space.screen, paddingHorizontal: space.screen, paddingBottom: space.screen }, contentStyle];
@@ -83,7 +93,7 @@ export function Screen({ children, scroll, contentStyle }: { children: ReactNode
     <View style={styles.screen}>
       <MovingBackground />
       {scroll ? (
-        <ScrollView contentContainerStyle={pad} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        <ScrollView ref={scrollRef} contentContainerStyle={pad} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           {children}
         </ScrollView>
       ) : (

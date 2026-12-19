@@ -5,6 +5,7 @@ import { PhoneOff } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { TAB_SCROLL_BOTTOM } from '@/components/MiniPlayer';
 import { FocusTimer } from '@/components/FocusTimer';
 import { MochiAvatar } from '@/components/MochiAvatar';
 import { Chip, PrimaryButton, Screen, SecondaryButton, Sheet } from '@/components/ui';
@@ -29,6 +30,18 @@ export default function FocusScreen() {
   const sound: Sound = usePlayer((s) => (s.playing ? SOUND_OF[trackById(s.trackId).kind] : 'Off'));
   const pickSound = (s: Sound) => (s === 'Off' ? usePlayer.getState().pause() : usePlayer.getState().playKind(KIND_OF[s]));
   const [blockNote, setBlockNote] = useState(false);
+
+  // A kind word for 3 seconds after stopping early.
+  const [stopNote, setStopNote] = useState<string | null>(null);
+  useEffect(() => {
+    if (!stopNote) return;
+    const timer = setTimeout(() => setStopNote(null), 3000);
+    return () => clearTimeout(timer);
+  }, [stopNote]);
+  const stop = () => {
+    const minutes = f.stopEarly();
+    setStopNote(minutes > 0 ? `Nice, you focused ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} 🌱 +${minutes}` : 'Nice, you started 🌱 That counts.');
+  };
 
   // "⏱ 2 min" from Today / Welcome back: pick that task and start a 2-minute round.
   useEffect(() => {
@@ -100,6 +113,7 @@ export default function FocusScreen() {
     );
   }
 
+  const minutesLeft = Math.ceil(remaining / 60_000);
   const line =
     f.mode === 'running'
       ? f.kind === 2
@@ -132,9 +146,11 @@ export default function FocusScreen() {
         progress={doneFraction}
         growth={growth}
         time={formatClock(remaining)}
-        timeLabel={`${Math.ceil(remaining / 60_000)} minutes left`}
+        timeLabel={`${minutesLeft} ${minutesLeft === 1 ? 'minute' : 'minutes'} left`}
       />
-      <Text style={styles.line}>{line}</Text>
+      <Text style={styles.line} accessibilityLiveRegion="polite">
+        {active ? line : (stopNote ?? line)}
+      </Text>
 
       <View style={styles.buttons}>
         <PrimaryButton
@@ -142,7 +158,7 @@ export default function FocusScreen() {
           onPress={f.mode === 'running' ? f.pause : f.mode === 'paused' ? f.resume : () => f.start(25)}
           style={styles.mainButton}
         />
-        <SecondaryButton title="Stop early" onPress={f.stopEarly} disabled={!active} style={styles.sideButton} />
+        {active && <SecondaryButton title="Stop early" onPress={stop} style={styles.sideButton} />}
       </View>
 
       <View style={styles.group}>
@@ -206,7 +222,7 @@ function TaskPicker({ onPick, selected }: { onPick: (id: string | null) => void;
 }
 
 const styles = StyleSheet.create({
-  content: { gap: 18, paddingBottom: 170 },
+  content: { gap: 18, paddingBottom: TAB_SCROLL_BOTTOM },
   title: { fontFamily: font[800], fontSize: 26, color: colors.text },
   workingOn: {
     flexDirection: 'row',

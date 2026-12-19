@@ -1,11 +1,12 @@
 // Today (home tab): greeting, day progress with Mochi, up to 5 open tasks, Done today.
 import { router } from 'expo-router';
 import { Bell, Check, Plus, Star } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn, FadeOutRight, LinearTransition } from 'react-native-reanimated';
+import { useEffect, useRef, useState } from 'react';
+import { Pressable, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
+import Animated, { FadeIn, FadeOutRight, LinearTransition, useReducedMotion } from 'react-native-reanimated';
 import { useShallow } from 'zustand/react/shallow';
 
+import { TAB_SCROLL_BOTTOM } from '@/components/MiniPlayer';
 import { MochiAvatar } from '@/components/MochiAvatar';
 import { NameCard } from '@/components/NameCard';
 import { ProfilePhoto } from '@/components/ProfilePhoto';
@@ -13,9 +14,11 @@ import { openMenu } from '@/components/SideMenu';
 import { useStartSheet } from '@/components/StartSheet';
 import { StepsSheet } from '@/components/StepsSheet';
 import { TaskCard } from '@/components/TaskCard';
-import { Card, ProgressBar, Screen } from '@/components/ui';
+import { Card, PrimaryButton, ProgressBar, Screen, SecondaryButton, Sheet } from '@/components/ui';
 import { useHasNewNudge } from '@/data/nudges';
-import { MAX_TODAY, selectDoneToday, selectOpenToday, selectName, useStore } from '@/data/store';
+import { toggleSomeday, useSomedayUi } from '@/data/somedayUi';
+import { MAX_TODAY, selectDoneToday, selectName, selectOpenToday, selectSomeday, useStore } from '@/data/store';
+import { stepTick } from '@/lib/feedback';
 import { colors, font, radius, space } from '@/theme';
 
 const MOCHI_LINES = [
@@ -38,18 +41,58 @@ export default function TodayScreen() {
   const open = useStore(useShallow(selectOpenToday)).slice(0, MAX_TODAY);
   const done = useStore(useShallow(selectDoneToday));
   const completeTask = useStore((s) => s.completeTask);
+  const someday = useStore(useShallow(selectSomeday));
+  const moveToToday = useStore((s) => s.moveToToday);
+  const moveToSomeday = useStore((s) => s.moveToSomeday);
   const hasNewNudge = useHasNewNudge();
   const undoTask = useStore((s) => s.undoTask);
 
   const [stepsFor, setStepsFor] = useState<string | null>(null);
   const [showDone, setShowDone] = useState(false);
+  const [movingId, setMovingId] = useState<string | null>(null);
+  const [fullNote, setFullNote] = useState(false);
   const start = useStartSheet();
+
+  // Finish a task: the circle pops, then the card slides into Done today.
+  const reduceMotion = useReducedMotion();
+  const [finishing, setFinishing] = useState<string[]>([]);
+  const finish = (id: string, wait = 0) => {
+    if (finishing.includes(id)) return;
+    const pop = () => {
+      setFinishing((ids) => [...ids, id]);
+      stepTick();
+      setTimeout(
+        () => {
+          completeTask(id);
+          setFinishing((ids) => ids.filter((x) => x !== id));
+        },
+        reduceMotion ? 0 : 320,
+      );
+    };
+    if (wait) setTimeout(pop, wait);
+    else pop();
+  };
+
+  // "Someday" in the ☰ menu: open the list and scroll to it.
+  const somedayOpen = useSomedayUi((s) => s.open);
+  const jump = useSomedayUi((s) => s.jump);
+  const scroll = useRef<ScrollViewInstance>(null);
+  const somedayY = useRef(0);
+  useEffect(() => {
+    if (!jump) return;
+    const timer = setTimeout(() => {
+      scroll.current?.scrollTo({ y: Math.max(0, somedayY.current - 60), animated: true });
+      useSomedayUi.setState({ jump: false });
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [jump]);
   const cheering = useCheering();
 
   const total = open.length + done.length;
+  const moving = open.find((t) => t.id === movingId);
 
   return (
-    <Screen scroll contentStyle={styles.content}>
+    <Screen scroll scrollRef={scroll} contentStyle={styles.content}>
       {/* 1. Header */}
       <View style={styles.header}>
         <Pressable onPress={openMenu} accessibilityRole="button" accessibilityLabel="Menu" style={styles.menu}>
@@ -93,7 +136,7 @@ export default function TodayScreen() {
         <View style={styles.rowBetween}>
           <Text style={styles.h2}>Today</Text>
           <Text style={styles.count}>
-            {done.length} of {total} done
+            {total === 0 ? 'Nothing yet' : `${done.length} of ${total} done`}
           </Text>
         </View>
         <ProgressBar kind="day" value={total ? done.length / total : 0} />
@@ -135,7 +178,13 @@ export default function TodayScreen() {
       <View style={styles.list}>
         {open.map((task) => (
           <Animated.View key={task.id} entering={FadeIn.duration(200)} exiting={FadeOutRight.duration(250)} layout={LinearTransition.duration(250)}>
-            <TaskCard task={task} onComplete={() => completeTask(task.id)} onOpen={() => setStepsFor(task.id)} />
+            <TaskCard
+              task={task}
+              finishing={finishing.includes(task.id)}
+              onCheck={() => finish(task.id)}
+              onOpen={() => setStepsFor(task.id)}
+              onLongPress={() => setMovingId(task.id)}
+            />
           </Animated.View>
         ))}
         {open.length === 0 && done.length === 0 && (
@@ -176,7 +225,59 @@ export default function TodayScreen() {
         </Animated.View>
       )}
 
-      <StepsSheet taskId={stepsFor} onClose={() => setStepsFor(null)} />
+      {/* 6. Someday */}
+      {someday.length > 0 && (
+        <Animated.View
+          layout={LinearTransition.duration(250)}
+          onLayout={(e) => {
+            somedayY.current = e.nativeEvent.layout.y;
+          }}
+          style={styles.list}
+        >
+          <Pressable onPress={toggleSomeday} accessibilityRole="button" accessibilityState={{ expanded: somedayOpen }} style={styles.doneRow}>
+            <Text style={styles.somedayLabel}>Someday 🌙 ({someday.length})</Text>
+            <Text style={styles.doneToggle}>{somedayOpen ? 'hide' : 'tap to see'}</Text>
+          </Pressable>
+          {somedayOpen && fullNote && open.length >= MAX_TODAY && (
+            <Text style={styles.fullNote} accessibilityLiveRegion="polite">
+              Today is full. Finish or move one first 💚
+            </Text>
+          )}
+          {somedayOpen &&
+            someday.map((task) => (
+              <Animated.View key={task.id} entering={FadeIn.duration(200)} style={styles.somedayItem}>
+                <Text style={styles.doneEmoji}>{task.emoji}</Text>
+                <Text style={styles.doneTitle} numberOfLines={2}>
+                  {task.title}
+                </Text>
+                <Pressable
+                  onPress={() => setFullNote(!moveToToday(task.id))}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Move ${task.title} to Today`}
+                  hitSlop={6}
+                  style={({ pressed }) => [styles.toToday, pressed && { opacity: 0.85 }]}
+                >
+                  <Text style={styles.toTodayText}>+ Today</Text>
+                </Pressable>
+              </Animated.View>
+            ))}
+        </Animated.View>
+      )}
+
+      <StepsSheet taskId={stepsFor} onClose={() => setStepsFor(null)} onAllDone={(id) => finish(id, 350)} />
+      <Sheet visible={moving != null} onClose={() => setMovingId(null)}>
+        <Text style={styles.sheetText}>
+          {moving?.emoji} {moving?.title}
+        </Text>
+        <PrimaryButton
+          title="Move to Someday 🌙"
+          onPress={() => {
+            if (moving) moveToSomeday(moving.id);
+            setMovingId(null);
+          }}
+        />
+        <SecondaryButton title="Keep it on Today" onPress={() => setMovingId(null)} />
+      </Sheet>
       {start.sheet}
     </Screen>
   );
@@ -203,7 +304,7 @@ function useCheering() {
 }
 
 const styles = StyleSheet.create({
-  content: { gap: space.gap, paddingBottom: 170 },
+  content: { gap: space.gap, paddingBottom: TAB_SCROLL_BOTTOM },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   menu: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', gap: 4 },
   // Negative margins: the 44 px tap area overlaps the gaps, so the greeting keeps its room.
@@ -283,6 +384,19 @@ const styles = StyleSheet.create({
   },
   doneEmoji: { fontSize: 18 },
   doneTitle: { flex: 1, fontFamily: font[600], fontSize: 14, color: colors.textSoft },
+  somedayLabel: { fontFamily: font[800], fontSize: 14, color: colors.textSoft },
+  fullNote: { fontFamily: font[600], fontSize: 14, color: colors.textSoft, textAlign: 'center' },
+  somedayItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: colors.card,
+    borderRadius: 14,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+  },
+  toToday: { height: 36, justifyContent: 'center', paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: colors.yellow },
+  toTodayText: { fontFamily: font[800], fontSize: 13, color: colors.bg },
   undo: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.green, alignItems: 'center', justifyContent: 'center' },
   sheetText: { fontFamily: font[700], fontSize: 17, color: colors.text, textAlign: 'center', paddingVertical: 16 },
 });

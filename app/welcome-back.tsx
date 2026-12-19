@@ -8,12 +8,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MochiAvatar } from '@/components/MochiAvatar';
 import { MovingBackground } from '@/components/MovingBackground';
 import { PrimaryButton } from '@/components/ui';
-import { useStore } from '@/data/store';
+import { useStore, type Task } from '@/data/store';
 import { colors, font } from '@/theme';
 
 export default function WelcomeBack() {
   const insets = useSafeAreaInsets();
-  const firstOpen = useStore((s) => s.tasks.find((t) => !t.doneAt));
+  // The task that was on Today most recently, from the ones that just moved to Someday.
+  const firstOpen = useStore((s) =>
+    s.tasks.filter((t) => !t.doneAt && s.justMoved.includes(t.id)).reduce<Task | null>((a, b) => (a && a.sortOrder > b.sortOrder ? a : b), null),
+  );
   const addTask = useStore((s) => s.addTask);
 
   // Mochi gently waves (tilts −6° to 6°).

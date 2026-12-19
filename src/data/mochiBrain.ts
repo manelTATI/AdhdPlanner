@@ -167,11 +167,12 @@ export function detectLang(text: string): Lang {
   return FRENCH.test(text) ? 'fr' : 'en';
 }
 
+/** The type that fits the words, or Easy when nothing matches. Used in the chat and on Add task. */
 export function guessTag(text: string): BrainTag {
   const t = text.toLowerCase();
-  if (/\b(revise|study|exam|homework|essay|read|chapter|class|réviser|examen|devoirs|lire|cours)\b|مراجعة|امتحان|درس/.test(t)) return 'study';
-  if (/\b(work|job|meeting|client|boss|report|travail|réunion|rapport)\b|عمل|اجتماع/.test(t)) return 'work';
-  if (/\b(clean|tidy|laundry|dishes|cook|shop|groceries|ranger|lessive|vaisselle|cuisiner|courses)\b|تنظيف|غسيل|طبخ/.test(t)) return 'home';
+  if (/\b(revise|revision|study|studying|exam|exams|homework|essay|read|reading|chapter|class|réviser|examen|devoirs|lire|cours)\b|مراجعة|امتحان|درس/.test(t)) return 'study';
+  if (/\b(e-?mail|emails|mail|call|work|job|meeting|client|boss|report|appeler|travail|réunion|rapport)\b|عمل|اجتماع/.test(t)) return 'work';
+  if (/\b(clean|cleaning|tidy|wash|laundry|dishes|cook|cooking|buy|rent|shop|shopping|groceries|acheter|laver|loyer|ranger|lessive|vaisselle|cuisiner|courses)\b|تنظيف|غسيل|طبخ/.test(t)) return 'home';
   return 'easy';
 }
 
@@ -191,12 +192,16 @@ export function guessEmoji(text: string): string {
   return '✨';
 }
 
+/** Words at the start of a piece that are not part of the task ("also", "I need to"…), as many as there are. */
+const FILLER =
+  /^(?:(?:also|and|then|plus|aussi|et|puis|(?:i\s+)?(?:also\s+)?(?:need to|have to)|i\s+(?:also\s+)?(?:should|must|want to)|je dois|il faut|faut|لازم|يجب)(?:\s+|$))+/i;
+
 /** Pieces of a messy message that look like things to do: split on commas, "and", lines… */
 export function findIdeas(text: string, existing: string[] = []): BrainIdea[] {
   const known = existing.map((e) => e.trim().toLowerCase());
   const parts = text
     .split(/[,;\n•]+|\s+(?:and|then|also|et|puis|aussi|و)\s+/i)
-    .map((p) => p.trim().replace(/^(i (need|have) to|i should|need to|have to|je dois|il faut|faut|لازم|يجب)\s+/i, '').replace(/[.!?]+$/, '').trim())
+    .map((p) => p.trim().replace(FILLER, '').replace(/[.!?]+$/, '').trim())
     .filter((p) => p.length >= 3 && p.length <= 40 && p.split(/\s+/).length <= 7);
   const out: BrainIdea[] = [];
   for (const p of parts) {

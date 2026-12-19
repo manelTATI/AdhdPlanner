@@ -176,6 +176,8 @@ type Data = {
 
 /** Worked out from the data above after every change (screens read these). */
 type Derived = { score: number; focusMinutes: number; goodDays: string[] };
+/** Only for this app launch, never saved. */
+type Launch = { /** Today tasks that moved to Someday after time away. */ justMoved: string[] };
 
 /** One row from the server, already in app shape (see sync.ts). */
 export type Incoming =
@@ -200,9 +202,12 @@ type Actions = {
   linkThought: (thoughtId: string, taskId: string) => void;
   setGuideSeen: () => void;
   setName: (name: string) => void;
+  /** Someday → Today. False when Today is full (nothing moves). */
+  moveToToday: (id: string) => boolean;
+  moveToSomeday: (id: string) => void;
   /** Delete a task for good. Points already earned stay. */
   removeTask: (id: string) => void;
-  /** Take out the example tasks and points that older versions added. */
+  /** Take out the example tasks that older versions added. The score stays as it is. */
   clearOldDemo: () => void;
   /** "Not now" when Mochi asks your name. */
   skipName: () => void;
@@ -234,7 +239,7 @@ type Actions = {
   photoSynced: (url: string, uploaded: boolean) => void;
 };
 
-export type State = Data & Derived & Actions;
+export type State = Data & Derived & Launch & Actions;
 
 function derive(d: Pick<Data, 'points' | 'sessions' | 'oldGoodDays'>): Derived {
   const days = new Set(d.oldGoodDays);
@@ -334,6 +339,7 @@ export const useStore = create<State>()(
       return {
         ...initialData(),
         ...derive(initialData()),
+        justMoved: [],
 
         addTask: (input) => {
           const title = input.title.trim().slice(0, MAX_TEXT);
@@ -364,12 +370,16 @@ export const useStore = create<State>()(
           const t = get().tasks.find((x) => x.id === id);
           if (!t || t.doneAt) return;
           const p = point(POINTS.task, 'task', id);
+          // Its open steps are done too, without step points (scored, so they can't be earned later either).
+          const left = t.steps.filter((st) => !st.done);
+          const steps = t.steps.map((st) => (st.done ? st : { ...st, done: true, doneAt: p.createdAt, scored: true }));
           change(
             (s) => ({
-              tasks: s.tasks.map((x) => (x.id === id ? { ...x, doneAt: p.createdAt } : x)),
+              tasks: s.tasks.map((x) => (x.id === id ? { ...x, steps, doneAt: p.createdAt } : x)),
               points: [...s.points, p],
             }),
             `tasks:${id}`,
+            ...left.map((st): RowKey => `steps:${st.id}`),
             `points_log:${p.id}`,
             PROFILE_KEY,
           );
@@ -378,16 +388,20 @@ export const useStore = create<State>()(
         undoTask: (id) => {
           const t = get().tasks.find((x) => x.id === id);
           if (!t || !t.doneAt) return;
-          // Take back only this task's latest +10.
+          // An open task never shows all its steps done: untick the last one.
+          const last = t.steps.length > 0 && t.steps.every((st) => st.done) ? t.steps[t.steps.length - 1] : null;
+          const steps = last ? t.steps.map((st) => (st.id === last.id ? { ...st, done: false, doneAt: null } : st)) : t.steps;
+          // Take back only this task's latest +10. No points row for it: nothing is taken back.
           const p = [...get().points].reverse().find((x) => x.reason === 'task' && x.refId === id && !x.deletedAt);
           const now = new Date().toISOString();
           change(
             (s) => ({
-              tasks: s.tasks.map((x) => (x.id === id ? { ...x, doneAt: null } : x)),
+              tasks: s.tasks.map((x) => (x.id === id ? { ...x, steps, doneAt: null } : x)),
               points: p ? s.points.map((x) => (x.id === p.id ? { ...x, deletedAt: now } : x)) : s.points,
             }),
             `tasks:${id}`,
             PROFILE_KEY,
+            ...(last ? [`steps:${last.id}` as RowKey] : []),
             ...(p ? [`points_log:${p.id}` as RowKey] : []),
           );
         },
@@ -460,24 +474,32 @@ export const useStore = create<State>()(
         },
         skipName: () => set({ nameAsked: true }),
 
+        moveToToday: (id) => {
+          if (selectOpenToday(get()).length >= MAX_TODAY) return false;
+          // It goes to the end of Today.
+          const sortOrder = Date.now();
+          change((s) => ({
+            tasks: s.tasks.map((t) => (t.id === id ? { ...t, list: 'today' as const, sortOrder } : t)).sort((a, b) => a.sortOrder - b.sortOrder),
+          }), `tasks:${id}`);
+          return true;
+        },
+        moveToSomeday: (id) =>
+          change((s) => ({ tasks: s.tasks.map((t) => (t.id === id ? { ...t, list: 'someday' as const } : t)) }), `tasks:${id}`),
+
         removeTask: (id) => {
           const key: RowKey = `tasks:${id}`;
           change((s) => ({ tasks: s.tasks.filter((t) => t.id !== id), deleted: { ...s.deleted, [key]: new Date().toISOString() } }), key);
         },
         clearOldDemo: () => {
-          const { taskIds, pointIds } = findOldDemo(get().tasks, get().points);
-          if (taskIds.length === 0 && pointIds.length === 0) return;
+          const taskIds = findOldDemo(get().tasks);
+          if (taskIds.length === 0) return;
           const now = new Date().toISOString();
           set((s) => {
-            const tasks = s.tasks.filter((t) => !taskIds.includes(t.id));
-            const points = s.points.map((p) => (pointIds.includes(p.id) ? { ...p, deletedAt: now } : p));
             const keys = taskIds.map((id): RowKey => `tasks:${id}`);
             return {
-              tasks,
-              points,
+              tasks: s.tasks.filter((t) => !taskIds.includes(t.id)),
               deleted: { ...s.deleted, ...Object.fromEntries(keys.map((k) => [k, now])) },
-              dirty: mark(s.dirty, ...keys, ...pointIds.map((id): RowKey => `points_log:${id}`), PROFILE_KEY),
-              ...derive({ ...s, tasks, points } as State),
+              dirty: mark(s.dirty, ...keys),
             };
           });
         },
@@ -538,6 +560,7 @@ export const useStore = create<State>()(
           const moved = away ? get().tasks.filter((t) => t.list === 'today' && !t.doneAt) : [];
           set((s) => ({
             lastOpenAt: now.toISOString(),
+            justMoved: moved.map((t) => t.id),
             tasks: moved.length ? s.tasks.map((t) => (moved.includes(t) ? { ...t, list: 'someday' as const } : t)) : s.tasks,
             dirty: mark(s.dirty, ...moved.map((t): RowKey => `tasks:${t.id}`)),
           }));
@@ -774,6 +797,7 @@ const OLD_DEFAULT_NAME = 'Manel';
 export const selectName = (s: Pick<State, 'name' | 'nameAsked'>) => (s.name === OLD_DEFAULT_NAME && !s.nameAsked ? '' : s.name);
 
 type TaskData = Pick<State, 'tasks'>;
+export const selectSomeday = (s: TaskData) => s.tasks.filter((t) => t.list === 'someday' && !t.doneAt);
 export const selectOpenToday = (s: TaskData) => s.tasks.filter((t) => t.list === 'today' && !t.doneAt);
 export const selectDoneToday = (s: TaskData) => s.tasks.filter((t) => t.doneAt && dayKey(t.doneAt) === dayKey());
 
