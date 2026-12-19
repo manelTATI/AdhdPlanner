@@ -27,7 +27,7 @@ function useSyncFollowsLogin(storeReady: boolean) {
     else stopSync();
   }, [storeReady, userId]);
 
-  // Phone: the magic link opens the app with the login in the link. (The web page reads it itself.)
+  // Phone: a login link opens the app with the login in the link. (The web page reads it itself.)
   const incomingUrl = Linking.useLinkingURL();
   useEffect(() => {
     if (Platform.OS !== 'web' && incomingUrl) void createSessionFromUrl(incomingUrl);

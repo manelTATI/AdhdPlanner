@@ -1,19 +1,8 @@
-// Phone sign-in via magic link.
-// The email link goes Supabase → back into the app (exp://… in Expo Go, adhdplanner://… in a real build),
-// carrying the login tokens after "#". We read them and start the session.
-import * as Linking from 'expo-linking';
-
-import { Platform } from 'react-native';
-
+// Login links on the phone (for example the "reset password" email from Supabase).
+// The link opens the app carrying the login tokens after "#". We read them and start the session.
 import { supabase } from './supabase';
 
-/** Where the magic link sends you back to: this web page, or the app on the phone. */
-export function magicLinkRedirectUrl(): string {
-  if (Platform.OS === 'web' && typeof window !== 'undefined') return window.location.origin;
-  return Linking.createURL('/');
-}
-
-/** If `url` is a magic-link return URL, sign in with its tokens. */
+/** If `url` is a login link, sign in with its tokens. */
 export async function createSessionFromUrl(url: string): Promise<void> {
   const fragment = url.split('#')[1];
   if (!fragment || !supabase) return;
@@ -21,7 +10,7 @@ export async function createSessionFromUrl(url: string): Promise<void> {
 
   const errorDescription = params.get('error_description');
   if (errorDescription) {
-    console.warn('[auth] magic link error:', errorDescription);
+    console.warn('[auth] login link error:', errorDescription);
     return;
   }
 

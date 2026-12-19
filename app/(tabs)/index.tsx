@@ -62,7 +62,7 @@ export default function TodayScreen() {
             {greeting()}
           </Text>
           <Text style={styles.name} numberOfLines={1}>
-            {name}
+            {name || 'Friend'}
           </Text>
         </View>
         <Pressable

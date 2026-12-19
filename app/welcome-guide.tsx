@@ -18,7 +18,7 @@ function cards(name: string): GuideCard[] {
   return [
     {
       emoji: null,
-      title: `Hi ${name}, I'm Mochi 🐾`,
+      title: `Hi ${name || 'friend'}, I'm Mochi 🐾`,
       what: 'This app is made for brains that think fast and jump around. No pressure here, ever.',
       why: 'Most todo apps were built for brains that stay still. This one helps you start, and celebrates every small win.',
     },

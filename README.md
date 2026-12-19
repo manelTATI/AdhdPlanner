@@ -23,10 +23,9 @@ Without keys in `.env`, the app simply stays on this device.
    It creates the 6 tables, their security rules, live updates and the private `avatars` bucket.
    If it says **relation "tasks" already exists** (left from the old PowerSync setup), first run
    `backend/supabase/reset.sql` in a new query, then run `schema.sql` again.
-3. **Authentication → URL Configuration**:
-   - **Site URL**: `http://localhost:8081`
-   - **Redirect URLs** → add: `http://localhost:8081`, `http://localhost:8081/**` and `exp://**`
-     (the last one lets the magic link open the app in Expo Go on your phone).
+3. **Authentication → Sign In / Providers → Email**: turn **Confirm email** off, so people can create
+   an account with an email and a password and start right away (no email is sent).
+   In **URL Configuration**, set **Site URL** to the live app: `https://adhdplanner-kappa.vercel.app`.
 4. **Project Settings → API** (or the **Connect** button): copy the **Project URL** and the
    **anon / publishable** key. Never the `service_role` / secret key.
 

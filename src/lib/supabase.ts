@@ -14,7 +14,7 @@ export const supabase: SupabaseClient | null = syncConfigured
         storage: isWeb ? undefined : AsyncStorage,
         persistSession: true,
         autoRefreshToken: true,
-        // Web: read the login tokens from the magic-link URL when you click it.
+        // Web: read the login tokens from a login link (like "reset password") when you click it.
         detectSessionInUrl: isWeb,
       },
     })

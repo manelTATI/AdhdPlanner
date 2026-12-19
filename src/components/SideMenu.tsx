@@ -141,13 +141,13 @@ function MenuTop({ onPress }: { onPress: () => void }) {
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={`${name}, ${score} points, ${stage}, level ${level}. Open Me`}
+      accessibilityLabel={`${name || 'Friend'}, ${score} points, ${stage}, level ${level}. Open Me`}
       style={({ pressed }) => [styles.top, pressed && styles.pressed]}
     >
       <GlowRing>
         <MochiAvatar size={56} circle={74} />
       </GlowRing>
-      <Text style={styles.name}>{name}</Text>
+      <Text style={styles.name}>{name || 'Friend'}</Text>
       <Text style={styles.stats}>
         ⭐ {score} · {stage}, level {level} ›
       </Text>

@@ -8,7 +8,7 @@ import { LogOutPrompt, useLogOutFlow } from '@/components/LogOut';
 import { FrequencyPicker, QuietHours, Stepper } from '@/components/NudgeControls';
 import { ProfilePhoto } from '@/components/ProfilePhoto';
 import { Card, PrimaryButton, Screen, SecondaryButton, Sheet } from '@/components/ui';
-import { useAuth } from '@/data/auth';
+import { choosePassword, MIN_PASSWORD, useAuth } from '@/data/auth';
 import { usePlayer } from '@/data/player';
 import { PLAYLIST_NAME } from '@/data/tracks';
 import { useStore } from '@/data/store';
@@ -57,6 +57,8 @@ export default function SettingsScreen() {
               returnKeyType="done"
               maxLength={60}
               autoCapitalize="words"
+              placeholder="What should Mochi call you?"
+              placeholderTextColor={colors.textMuted}
               accessibilityLabel="Your name"
               style={styles.input}
             />
@@ -107,6 +109,7 @@ export default function SettingsScreen() {
           {email ? (
             <>
               <Text style={styles.hint}>Logged in as {email}. Your tasks are on your phone and laptop.</Text>
+              <PasswordForm />
               <SecondaryButton title="Log out" onPress={logOutFlow.ask} />
             </>
           ) : (
@@ -122,6 +125,71 @@ export default function SettingsScreen() {
         <LogOutPrompt step={logOutFlow.step} onCancel={logOutFlow.cancel} onConfirm={logOutFlow.confirm} />
       </Sheet>
     </Screen>
+  );
+}
+
+/** Choose a password, so you can log in on another device. */
+function PasswordForm() {
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+
+  const save = async () => {
+    if (busy) return;
+    if (password.length < MIN_PASSWORD) {
+      return setMessage(`Let's make the password a little longer: ${MIN_PASSWORD} characters or more.`);
+    }
+    setBusy(true);
+    const problem = await choosePassword(password);
+    setBusy(false);
+    setMessage(problem ?? 'Saved 🌱 Use it to log in on your other devices.');
+    if (!problem) {
+      setPassword('');
+      setOpen(false);
+    }
+  };
+
+  return (
+    <>
+      {open ? (
+        <>
+          <TextInput
+            value={password}
+            onChangeText={(t) => {
+              setPassword(t);
+              setMessage(null);
+            }}
+            onSubmitEditing={save}
+            placeholder={`New password (${MIN_PASSWORD} characters or more)`}
+            placeholderTextColor={colors.textMuted}
+            accessibilityLabel="New password"
+            secureTextEntry
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="new-password"
+            textContentType="newPassword"
+            returnKeyType="done"
+            maxLength={72}
+            style={styles.input}
+          />
+          <PrimaryButton title={busy ? 'Saving…' : 'Save password'} onPress={save} disabled={busy} />
+        </>
+      ) : (
+        <SecondaryButton
+          title="Choose a password"
+          onPress={() => {
+            setOpen(true);
+            setMessage(null);
+          }}
+        />
+      )}
+      {message && (
+        <Text style={styles.hint} accessibilityLiveRegion="polite">
+          {message}
+        </Text>
+      )}
+    </>
   );
 }
 

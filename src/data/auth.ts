@@ -49,12 +49,57 @@ export function startAuth() {
   });
 }
 
-/** Send the magic link. Returns false if it did not work (offline, too many tries…). */
-export async function sendMagicLink(email: string, redirectTo: string): Promise<boolean> {
-  if (!supabase) return false;
-  const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: redirectTo } });
-  if (error && __DEV__) console.log('[auth] magic link:', error.message);
-  return !error;
+/** Supabase asks for at least this many characters. */
+export const MIN_PASSWORD = 6;
+
+/** What to tell the user when an account step did not work. Never blames them. */
+function gentleMessage(error: { code?: string; status?: number; name?: string }): string {
+  switch (error.code) {
+    case 'invalid_credentials':
+      return "That email and password don't match. Try again, or create an account if you're new here.";
+    case 'user_already_exists':
+    case 'email_exists':
+      return 'You already have an account with this email 🌱 Tap "Log in" instead.';
+    case 'weak_password':
+      return `Let's make the password a little longer: ${MIN_PASSWORD} characters or more.`;
+    case 'same_password':
+      return 'That is already your password. You are all set 🌱';
+    case 'email_address_invalid':
+    case 'validation_failed':
+      return "This email doesn't seem to work. Could you check the spelling?";
+    case 'email_not_confirmed':
+      return 'This account still needs to be confirmed. Check your email for a link.';
+    case 'over_request_rate_limit':
+    case 'over_email_send_rate_limit':
+      return 'Lots of tries just now. Take a short break, then try again.';
+  }
+  if (error.name === 'AuthRetryableFetchError') return "I can't reach the internet right now. Try again in a moment?";
+  return "Hmm, that didn't work. Try again in a moment?";
+}
+
+const NO_SYNC = "Accounts aren't set up in this version yet.";
+
+/** Log in. Returns null when it worked, or a gentle message to show. */
+export async function logIn(email: string, password: string): Promise<string | null> {
+  if (!supabase) return NO_SYNC;
+  const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+  return error ? gentleMessage(error) : null;
+}
+
+/** Create an account and log in. Returns null when it worked, or a gentle message to show. */
+export async function createAccount(email: string, password: string): Promise<string | null> {
+  if (!supabase) return NO_SYNC;
+  const { data, error } = await supabase.auth.signUp({ email: email.trim(), password });
+  if (error) return gentleMessage(error);
+  // No session: Supabase still has "Confirm email" turned on.
+  return data.session ? null : gentleMessage({ code: 'email_not_confirmed' });
+}
+
+/** Choose a (new) password while logged in. Returns null when it worked, or a gentle message to show. */
+export async function choosePassword(password: string): Promise<string | null> {
+  if (!supabase) return NO_SYNC;
+  const { error } = await supabase.auth.updateUser({ password });
+  return error ? gentleMessage(error) : null;
 }
 
 /** True when some changes have not reached your account yet (offline). */

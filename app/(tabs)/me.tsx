@@ -72,7 +72,7 @@ export default function MeScreen() {
         <ProfilePhoto size={76} border={3} />
         <View style={styles.headerText}>
           <Text style={styles.name} accessibilityRole="header">
-            {name}
+            {name || 'Friend'}
           </Text>
           <Text style={styles.level}>
             {stage} · Level {level}

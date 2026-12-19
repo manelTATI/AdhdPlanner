@@ -308,7 +308,7 @@ const EMPTY_SYNC: Pick<Data, 'ownerId' | 'dirty' | 'deleted' | 'cursors' | 'avat
 
 function initialData(): Data {
   return {
-    name: 'Manel',
+    name: '',
     guideSeen: false,
     nudges: DEFAULT_NUDGES,
     lastOpenAt: null,
@@ -757,7 +757,7 @@ function migrateFromPhase1(old: Phase1Data): Data {
     sessions.push({ id: newId(), taskId: null, minutes: Math.min(left, 1440), kind: '25', finishedAt: now });
   }
   return {
-    name: old.name || 'Manel',
+    name: old.name || '',
     guideSeen: old.guideSeen,
     nudges: DEFAULT_NUDGES,
     lastOpenAt: old.lastOpenAt,
