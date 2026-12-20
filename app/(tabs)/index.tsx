@@ -8,6 +8,7 @@ import { useShallow } from 'zustand/react/shallow';
 
 import { TAB_SCROLL_BOTTOM } from '@/components/MiniPlayer';
 import { MochiAvatar } from '@/components/MochiAvatar';
+import { HomeScreenCard } from '@/components/HomeScreenGuide';
 import { NameCard } from '@/components/NameCard';
 import { ProfilePhoto } from '@/components/ProfilePhoto';
 import { openMenu } from '@/components/SideMenu';
@@ -130,6 +131,7 @@ export default function TodayScreen() {
       </View>
 
       <NameCard />
+      <HomeScreenCard />
 
       {/* 2. Today card */}
       <Card big style={styles.todayCard}>

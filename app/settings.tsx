@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { HomeScreenSheet } from '@/components/HomeScreenGuide';
 import { LogOutPrompt, useLogOutFlow } from '@/components/LogOut';
 import { FrequencyPicker, QuietHours, Stepper } from '@/components/NudgeControls';
 import { ProfilePhoto } from '@/components/ProfilePhoto';
@@ -13,6 +14,7 @@ import { usePlayer } from '@/data/player';
 import { PLAYLIST_NAME } from '@/data/tracks';
 import { selectName, useStore } from '@/data/store';
 import { syncConfigured } from '@/lib/env';
+import { canAddToHomeScreen } from '@/lib/homeScreen';
 import { colors, font } from '@/theme';
 
 export default function SettingsScreen() {
@@ -21,6 +23,8 @@ export default function SettingsScreen() {
   const email = useAuth((s) => s.session?.user.email ?? null);
   const [draftName, setDraftName] = useState(name);
   const logOutFlow = useLogOutFlow();
+  const [phone] = useState(canAddToHomeScreen);
+  const [homeScreenOpen, setHomeScreenOpen] = useState(false);
   const volume = usePlayer((s) => s.volume);
   const setVolume = usePlayer((s) => s.setVolume);
 
@@ -77,6 +81,17 @@ export default function SettingsScreen() {
         <ChevronRight size={22} color={colors.textSoft} strokeWidth={2.2} />
       </Pressable>
 
+      {phone && (
+        <Pressable
+          onPress={() => setHomeScreenOpen(true)}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.linkCard, pressed && styles.pressed]}
+        >
+          <Text style={styles.linkText}>Add to Home Screen</Text>
+          <ChevronRight size={22} color={colors.textSoft} strokeWidth={2.2} />
+        </Pressable>
+      )}
+
       {/* Mochi's nudges */}
       <Card style={styles.card}>
         <Text style={styles.cardTitle}>Mochi&apos;s nudges 🐾</Text>
@@ -121,6 +136,7 @@ export default function SettingsScreen() {
         </Card>
       )}
 
+      {phone && <HomeScreenSheet phone={phone} visible={homeScreenOpen} onClose={() => setHomeScreenOpen(false)} />}
       <Sheet visible={logOutFlow.step != null} onClose={logOutFlow.cancel}>
         <LogOutPrompt step={logOutFlow.step} onCancel={logOutFlow.cancel} onConfirm={logOutFlow.confirm} />
       </Sheet>

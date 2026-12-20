@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "name": "ADHD Planner",
+  "short_name": "ADHD Planner",
+  "description": "A gentle planner for busy minds, with Mochi the cat.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#0F2A1F",
+  "background_color": "#0F2A1F",
+  "icons": [
+    { "src": "/icon-192.png", "type": "image/png", "sizes": "192x192" },
+    { "src": "/icon-512.png", "type": "image/png", "sizes": "512x512" },
+    { "src": "/icon-maskable-512.png", "type": "image/png", "sizes": "512x512", "purpose": "maskable" }
+  ]
+}
