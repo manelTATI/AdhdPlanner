@@ -23,6 +23,8 @@ type PlayerState = {
   next: () => void;
   /** The Focus chips: play the first track of this kind (keeps the current one if it matches). */
   playKind: (kind: TrackKind) => void;
+  /** The sound list: play exactly this track. */
+  playTrack: (id: string) => void;
   setVolume: (volume: number) => void;
 };
 
@@ -96,6 +98,10 @@ export const usePlayer = create<PlayerState>()(
         const track = current.kind === kind ? current : TRACKS.find((t) => t.kind === kind);
         if (!track) return;
         if (track.id !== current.id) set({ trackId: track.id, progress: 0 });
+        get().play();
+      },
+      playTrack: (id) => {
+        if (id !== get().trackId) set({ trackId: trackById(id).id, progress: 0 });
         get().play();
       },
       setVolume: (volume) => {

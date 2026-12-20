@@ -1,11 +1,14 @@
 # Calm sounds
 
-These three loops were made from scratch with `scripts/make_sounds.py` (no recorded samples),
-so they are our own work and free to use. They are released under CC0.
+Everything here was made from scratch (no recorded samples, no borrowed melodies),
+so it is our own work and free to use. It is released under CC0.
 
-- `rain.wav`: soft rain
-- `brown-noise.wav`: brown noise
-- `forest.wav`: wind, leaves and birds
+- Made with `scripts/make_sounds.py`: `rain.wav`, `forest.wav`, `brown-noise.wav`
+- Piano, made with `scripts/make_music.py`: `morning-light.m4a`, `sleepy-snow.m4a`, `rainy-window.m4a`
+- Lofi, made with `scripts/make_music.py`: `night-study.m4a`, `warm-tea.m4a`, `cat-nap.m4a`
+
+To change the music: edit `scripts/make_music.py`, run `python scripts/make_music.py <folder>`, then turn the
+wav files into small m4a files with `powershell -File scripts/to_m4a.ps1 <folder> assets/sounds` (Windows).
 
 ## Add a track
 

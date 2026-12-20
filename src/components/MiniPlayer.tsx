@@ -1,8 +1,8 @@
 // The lofi mini player: floats on every tab, 10 px above the tab bar, 20 px from the sides.
-// A spinning record, the track name with tiny equaliser bars, "next" and play/pause,
+// A spinning record, the track name with tiny equaliser bars (tap them to see all sounds), "next" and play/pause,
 // and a thin yellow line along the bottom that shows how far the track has played.
 import { Pause, Play, SkipForward } from 'lucide-react-native';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   cancelAnimation,
@@ -17,9 +17,10 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 
+import { SoundList } from '@/components/SoundList';
 import { tabBarHeight } from '@/components/TabBar';
 import { usePlayer } from '@/data/player';
-import { trackById } from '@/data/tracks';
+import { KIND_LABEL, trackById } from '@/data/tracks';
 import { colors, font } from '@/theme';
 
 export const PLAYER_HEIGHT = 60;
@@ -32,14 +33,15 @@ export function MiniPlayer() {
   const progress = usePlayer((s) => s.progress);
   const track = usePlayer((s) => trackById(s.trackId));
   const { toggle, next } = usePlayer.getState();
+  const [listOpen, setListOpen] = useState(false);
 
   return (
     <View style={[styles.wrap, { bottom: tabBarHeight(insets.bottom) + 10 }]}>
       <View style={styles.player}>
         <Pressable
-          onPress={toggle}
+          onPress={() => setListOpen(true)}
           accessibilityRole="button"
-          accessibilityLabel={`${track.title}. ${playing ? 'Playing. Tap to pause' : 'Tap to play'}`}
+          accessibilityLabel={`${track.title}${playing ? ', playing' : ''}. Tap to see all sounds`}
           style={styles.info}
         >
           <Record playing={playing} />
@@ -50,7 +52,7 @@ export function MiniPlayer() {
             <View style={styles.subRow}>
               <Equaliser playing={playing} />
               <Text style={styles.sub} numberOfLines={1}>
-                {playing ? 'Lofi · playing' : 'Lofi · tap to play'}
+                {KIND_LABEL[track.kind]} · {playing ? 'playing' : 'tap to choose'}
               </Text>
             </View>
           </View>
@@ -77,6 +79,7 @@ export function MiniPlayer() {
         </Pressable>
         <View style={[styles.progress, { width: `${progress * 100}%` }]} />
       </View>
+      <SoundList visible={listOpen} onClose={() => setListOpen(false)} />
     </View>
   );
 }

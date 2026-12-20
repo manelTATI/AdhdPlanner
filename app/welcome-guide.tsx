@@ -43,7 +43,7 @@ function cards(name: string): GuideCard[] {
     {
       emoji: '😮‍💨',
       title: 'Relax when it is too much',
-      what: 'Breathing, gentle yoga and lofi music are coming soon.',
+      what: 'Slow breathing, gentle yoga with Mochi, and calm piano and lofi music.',
       why: 'Big feelings and overwhelm come fast with ADHD. A short pause calms your body, so your brain can focus again.',
     },
     {

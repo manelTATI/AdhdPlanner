@@ -10,16 +10,13 @@ import { FocusTimer } from '@/components/FocusTimer';
 import { MochiAvatar } from '@/components/MochiAvatar';
 import { Chip, PrimaryButton, Screen, SecondaryButton, Sheet } from '@/components/ui';
 import { usePlayer } from '@/data/player';
-import { trackById, type TrackKind } from '@/data/tracks';
+import { KIND_LABEL, KINDS, trackById, type TrackKind } from '@/data/tracks';
 import { focusDuration, formatClock, plantGrowth, useFocus, useNow } from '@/data/focus';
 import { selectOpenToday, useStore } from '@/data/store';
 import { celebrate } from '@/lib/feedback';
 import { colors, font, radius } from '@/theme';
 
-const SOUNDS = ['Rain', 'Lofi', 'Noise', 'Off'] as const;
-type Sound = (typeof SOUNDS)[number];
-const KIND_OF: Record<Exclude<Sound, 'Off'>, TrackKind> = { Rain: 'rain', Lofi: 'lofi', Noise: 'noise' };
-const SOUND_OF: Record<TrackKind, Sound> = { rain: 'Rain', lofi: 'Lofi', noise: 'Noise' };
+const SOUNDS: (TrackKind | 'off')[] = [...KINDS, 'off'];
 
 export default function FocusScreen() {
   const params = useLocalSearchParams<{ taskId?: string; mode?: string }>();
@@ -27,8 +24,8 @@ export default function FocusScreen() {
   const task = useStore((s) => s.tasks.find((t) => t.id === f.taskId && !t.doneAt));
   const [pickerOpen, setPickerOpen] = useState(false);
   // The chips show and control the mini player: Off pauses it.
-  const sound: Sound = usePlayer((s) => (s.playing ? SOUND_OF[trackById(s.trackId).kind] : 'Off'));
-  const pickSound = (s: Sound) => (s === 'Off' ? usePlayer.getState().pause() : usePlayer.getState().playKind(KIND_OF[s]));
+  const sound = usePlayer((s) => (s.playing ? trackById(s.trackId).kind : 'off'));
+  const pickSound = (s: TrackKind | 'off') => (s === 'off' ? usePlayer.getState().pause() : usePlayer.getState().playKind(s));
   const [blockNote, setBlockNote] = useState(false);
 
   // A kind word for 3 seconds after stopping early.
@@ -165,7 +162,7 @@ export default function FocusScreen() {
         <Text style={styles.label}>Sound</Text>
         <View style={styles.chips} accessibilityRole="radiogroup">
           {SOUNDS.map((s) => (
-            <Chip key={s} label={s} selected={sound === s} onPress={() => pickSound(s)} style={styles.chip} />
+            <Chip key={s} label={s === 'off' ? 'Off' : KIND_LABEL[s]} selected={sound === s} onPress={() => pickSound(s)} style={styles.chip} />
           ))}
         </View>
       </View>
