@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MochiAvatar } from '@/components/MochiAvatar';
 import { MovingBackground } from '@/components/MovingBackground';
+import { ResetPassword } from '@/components/ResetPassword';
 import { PrimaryButton } from '@/components/ui';
 import { createAccount, logIn, MIN_PASSWORD, useAuth } from '@/data/auth';
 import { colors, font } from '@/theme';
@@ -30,12 +31,13 @@ export default function LoginScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [forgot, setForgot] = useState(false);
   const passwordRef = useRef<TextInputInstance>(null);
 
-  // Logged in: on to the app.
+  // Logged in: on to the app. (The reset code also logs you in: stay here until the new password is saved.)
   useEffect(() => {
-    if (signedIn) router.replace('/');
-  }, [signedIn]);
+    if (signedIn && !forgot) router.replace('/');
+  }, [signedIn, forgot]);
 
   const submit = async () => {
     if (busy) return;
@@ -81,94 +83,108 @@ export default function LoginScreen() {
           <Text style={styles.title} accessibilityRole="header">
             Welcome to your calm todo 🌱
           </Text>
-          <Text style={styles.subtitle}>{mode === 'new' ? 'Make a free account, so your tasks follow you on phone and laptop.' : 'Welcome back! Log in to see your tasks.'}</Text>
+          <Text style={styles.subtitle}>{forgot ? "It happens to everyone. Let's get you back in." : mode === 'new' ? 'Make a free account, so your tasks follow you on phone and laptop.' : 'Welcome back! Log in to see your tasks.'}</Text>
 
-          <View style={styles.form}>
-            <View style={styles.tabs} accessibilityRole="tablist">
-              {TABS.map((t) => {
-                const selected = t.mode === mode;
-                return (
-                  <Pressable
-                    key={t.mode}
-                    onPress={() => {
-                      setMode(t.mode);
-                      setMessage(null);
-                    }}
-                    disabled={busy}
-                    accessibilityRole="tab"
-                    aria-selected={selected}
-                    style={[styles.tab, selected && styles.tabSelected]}
-                  >
-                    <Text style={[styles.tabText, selected && styles.tabTextSelected]}>{t.label}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-            <TextInput
-              value={email}
-              onChangeText={(t) => {
-                setEmail(t);
-                setMessage(null);
-              }}
-              onSubmitEditing={() => passwordRef.current?.focus()}
-              placeholder="Your email"
-              placeholderTextColor={colors.textMuted}
-              accessibilityLabel="Your email"
-              autoCapitalize="none"
-              autoCorrect={false}
-              autoComplete="email"
-              keyboardType="email-address"
-              inputMode="email"
-              textContentType="username"
-              returnKeyType="next"
-              submitBehavior="submit"
-              maxLength={254}
-              style={styles.input}
-            />
-            <View>
+          {forgot ? (
+            <ResetPassword startEmail={email} looksLikeEmail={looksLikeEmail} onBack={() => setForgot(false)} onDone={() => setForgot(false)} />
+          ) : (
+            <View style={styles.form}>
+              <View style={styles.tabs} accessibilityRole="tablist">
+                {TABS.map((t) => {
+                  const selected = t.mode === mode;
+                  return (
+                    <Pressable
+                      key={t.mode}
+                      onPress={() => {
+                        setMode(t.mode);
+                        setMessage(null);
+                      }}
+                      disabled={busy}
+                      accessibilityRole="tab"
+                      aria-selected={selected}
+                      style={[styles.tab, selected && styles.tabSelected]}
+                    >
+                      <Text style={[styles.tabText, selected && styles.tabTextSelected]}>{t.label}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
               <TextInput
-                ref={passwordRef}
-                value={password}
+                value={email}
                 onChangeText={(t) => {
-                  setPassword(t);
+                  setEmail(t);
                   setMessage(null);
                 }}
-                onSubmitEditing={submit}
-                placeholder={mode === 'new' ? `Choose a password (${MIN_PASSWORD}+ characters)` : 'Your password'}
+                onSubmitEditing={() => passwordRef.current?.focus()}
+                placeholder="Your email"
                 placeholderTextColor={colors.textMuted}
-                accessibilityLabel="Password"
-                secureTextEntry={!showPassword}
+                accessibilityLabel="Your email"
                 autoCapitalize="none"
                 autoCorrect={false}
-                autoComplete={mode === 'new' ? 'new-password' : 'current-password'}
-                textContentType={mode === 'new' ? 'newPassword' : 'password'}
-                returnKeyType="go"
-                maxLength={72}
-                style={[styles.input, styles.passwordInput]}
+                autoComplete="email"
+                keyboardType="email-address"
+                inputMode="email"
+                textContentType="username"
+                returnKeyType="next"
+                submitBehavior="submit"
+                maxLength={254}
+                style={styles.input}
               />
-              <Pressable
-                onPress={() => setShowPassword((v) => !v)}
-                accessibilityRole="button"
-                accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
-                style={styles.eye}
-              >
-                {showPassword ? <EyeOff size={22} color={colors.textSoft} /> : <Eye size={22} color={colors.textSoft} />}
-              </Pressable>
+              <View>
+                <TextInput
+                  ref={passwordRef}
+                  value={password}
+                  onChangeText={(t) => {
+                    setPassword(t);
+                    setMessage(null);
+                  }}
+                  onSubmitEditing={submit}
+                  placeholder={mode === 'new' ? `Choose a password (${MIN_PASSWORD}+ characters)` : 'Your password'}
+                  placeholderTextColor={colors.textMuted}
+                  accessibilityLabel="Password"
+                  secureTextEntry={!showPassword}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete={mode === 'new' ? 'new-password' : 'current-password'}
+                  textContentType={mode === 'new' ? 'newPassword' : 'password'}
+                  returnKeyType="go"
+                  maxLength={72}
+                  style={[styles.input, styles.passwordInput]}
+                />
+                <Pressable
+                  onPress={() => setShowPassword((v) => !v)}
+                  accessibilityRole="button"
+                  accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+                  style={styles.eye}
+                >
+                  {showPassword ? <EyeOff size={22} color={colors.textSoft} /> : <Eye size={22} color={colors.textSoft} />}
+                </Pressable>
+              </View>
+              {message && (
+                <Text style={styles.gentle} accessibilityLiveRegion="polite">
+                  {message}
+                </Text>
+              )}
+              {mode === 'new' ? (
+                <PrimaryButton title={busy ? 'Creating…' : 'Create my account'} onPress={submit} disabled={busy} />
+              ) : (
+                <>
+                  <PrimaryButton title={busy ? 'Logging in…' : 'Log in'} onPress={submit} disabled={busy} />
+                  <Pressable
+                    onPress={() => {
+                      setMessage(null);
+                      setForgot(true);
+                    }}
+                    disabled={busy}
+                    accessibilityRole="button"
+                    style={styles.forgot}
+                  >
+                    <Text style={styles.skipText}>Forgot my password</Text>
+                  </Pressable>
+                </>
+              )}
             </View>
-            {message && (
-              <Text style={styles.gentle} accessibilityLiveRegion="polite">
-                {message}
-              </Text>
-            )}
-            {mode === 'new' ? (
-              <PrimaryButton title={busy ? 'Creating…' : 'Create my account'} onPress={submit} disabled={busy} />
-            ) : (
-              <>
-                <PrimaryButton title={busy ? 'Logging in…' : 'Log in'} onPress={submit} disabled={busy} />
-                <Text style={styles.hint}>Forgot it? On a device where you are still logged in, choose a new one in Settings → Account.</Text>
-              </>
-            )}
-          </View>
+          )}
 
           <Pressable onPress={skip} accessibilityRole="button" hitSlop={8} style={styles.skip}>
             <Text style={styles.skipText}>Continue without an account</Text>
@@ -192,7 +208,7 @@ const styles = StyleSheet.create({
   tabSelected: { backgroundColor: colors.line },
   tabText: { fontFamily: font[700], fontSize: 15, color: colors.textMuted },
   tabTextSelected: { fontFamily: font[800], color: colors.text },
-  hint: { fontFamily: font[600], fontSize: 13, lineHeight: 18, color: colors.textMuted, textAlign: 'center' },
+  forgot: { minHeight: 44, alignSelf: 'center', justifyContent: 'center' },
   input: {
     height: 56,
     backgroundColor: colors.bgDeep,

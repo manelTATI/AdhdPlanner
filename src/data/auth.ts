@@ -66,13 +66,13 @@ function gentleMessage(error: { code?: string; status?: number; name?: string })
       return 'You already have an account with this email 🌱 Type its password to log in.';
     case 'weak_password':
       return `Let's make the password a little longer: ${MIN_PASSWORD} characters or more.`;
-    case 'same_password':
-      return 'That is already your password. You are all set 🌱';
     case 'email_address_invalid':
     case 'validation_failed':
       return "This email doesn't seem to work. Could you check the spelling?";
     case 'email_not_confirmed':
       return 'This account still needs to be confirmed. Check your email for a link.';
+    case 'otp_expired':
+      return "That code didn't work, or it is too old. Check it, or send a new one.";
     case 'over_request_rate_limit':
     case 'over_email_send_rate_limit':
       return 'Lots of tries just now. Take a short break, then try again.';
@@ -107,10 +107,25 @@ export async function createAccount(email: string, password: string): Promise<{ 
   return { message: data.session ? null : gentleMessage({ code: 'email_not_confirmed' }) };
 }
 
+/** "Forgot my password": email a code. Returns null when it was sent, or a gentle message to show. */
+export async function sendResetCode(email: string): Promise<string | null> {
+  if (!supabase) return NO_SYNC;
+  const { error } = await supabase.auth.resetPasswordForEmail(email.trim());
+  return error ? gentleMessage(error) : null;
+}
+
+/** Check the code from the email. When it is right you are logged in, and can choose a new password. */
+export async function checkResetCode(email: string, code: string): Promise<string | null> {
+  if (!supabase) return NO_SYNC;
+  const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: code, type: 'recovery' });
+  return error ? gentleMessage(error) : null;
+}
+
 /** Choose a (new) password while logged in. Returns null when it worked, or a gentle message to show. */
 export async function choosePassword(password: string): Promise<string | null> {
   if (!supabase) return NO_SYNC;
   const { error } = await supabase.auth.updateUser({ password });
+  if (error?.code === 'same_password') return null; // already your password: nothing to fix
   return error ? gentleMessage(error) : null;
 }
 
