@@ -73,6 +73,8 @@ function gentleMessage(error: { code?: string; status?: number; name?: string })
       return 'This account still needs to be confirmed. Check your email for a link.';
     case 'otp_expired':
       return "That code didn't work, or it is too old. Check it, or send a new one.";
+    case 'email_address_not_authorized': // no email sender set up in Supabase yet
+      return "I can't send emails yet. If you are still logged in on another device, choose a new password there, in Settings.";
     case 'over_request_rate_limit':
     case 'over_email_send_rate_limit':
       return 'Lots of tries just now. Take a short break, then try again.';
