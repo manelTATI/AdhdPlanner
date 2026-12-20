@@ -1,7 +1,8 @@
-// "My distracting apps" on Focus: choose your own list, then a short guide to block them with the phone itself.
+// "My distracting apps" on Focus: choose your own list, then two short guides: limit them with the phone itself,
+// or let Mochi's /pause page open each time (iPhone Shortcuts).
 import { ChevronLeft, ChevronRight, PhoneOff } from 'lucide-react-native';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { listApps, MAX_APP_NAME, SUGGESTED_APPS, useDistractions } from '@/data/distractions';
 import { phoneKind, type PhoneKind } from '@/lib/homeScreen';
@@ -32,13 +33,35 @@ const GUIDE: Record<PhoneKind, { label: string; steps: string[]; note: string }>
   },
 };
 
+// One automation per app. iPhone runs it every time the app opens, even when you switch back to it.
+const PAUSE_STEPS = [
+  'Copy the link below.',
+  'Open the Shortcuts app, then Automation. Tap + if you see it.',
+  'Choose App, pick one app, and keep "Is Opened" on.',
+  'Choose Run Immediately, then tap Next.',
+  'Make a new shortcut, search for Open URLs and add it.',
+  'Paste the link in it, then tap Done. Do the same for each app.',
+];
+const pauseLink = () => (Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.origin : 'https://adhdplanner-kappa.vercel.app') + '/pause';
+
+type Page = 'list' | 'limit' | 'pause';
+
 export function DistractingApps() {
   const { apps, add, remove } = useDistractions();
   const [open, setOpen] = useState(false);
-  const [guide, setGuide] = useState(false);
+  const [page, setPage] = useState<Page>('list');
+  const [copied, setCopied] = useState(false);
   const [phone, setPhone] = useState<PhoneKind>(() => phoneKind() ?? 'iphone');
   const [draft, setDraft] = useState('');
 
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(pauseLink());
+      setCopied(true);
+    } catch {
+      setCopied(false); // the link is on screen and can be selected by hand
+    }
+  };
   const addDraft = () => {
     add(draft);
     setDraft('');
@@ -49,7 +72,8 @@ export function DistractingApps() {
     <>
       <Pressable
         onPress={() => {
-          setGuide(false);
+          setPage('list');
+          setCopied(false);
           setOpen(true);
         }}
         accessibilityRole="button"
@@ -66,31 +90,18 @@ export function DistractingApps() {
       </Pressable>
 
       <Sheet visible={open} onClose={() => setOpen(false)}>
-        {guide ? (
+        {page === 'pause' ? (
+          <PauseGuide copied={copied} onCopy={copy} onBack={() => setPage('list')} onDone={() => setOpen(false)} />
+        ) : page === 'limit' ? (
           <View style={styles.body}>
-            <View style={styles.titleRow}>
-              <Pressable onPress={() => setGuide(false)} accessibilityRole="button" accessibilityLabel="Back to my apps" style={styles.back}>
-                <ChevronLeft size={24} color={colors.text} strokeWidth={2.2} />
-              </Pressable>
-              <Text style={[styles.title, styles.flex]} accessibilityRole="header">
-                Block them for free
-              </Text>
-              <View style={styles.back} />
-            </View>
+            <GuideTitle title="Block them for free" onBack={() => setPage('list')} />
             <Text style={styles.hint}>Your phone can do this by itself{apps.length > 0 ? ` for ${listApps(apps)}` : ''}. You only set it up once.</Text>
             <View style={styles.row}>
               {(Object.keys(GUIDE) as PhoneKind[]).map((k) => (
                 <Chip key={k} label={GUIDE[k].label} selected={phone === k} onPress={() => setPhone(k)} style={styles.flex} />
               ))}
             </View>
-            {GUIDE[phone].steps.map((text, i) => (
-              <View key={text} style={styles.row}>
-                <View style={styles.number}>
-                  <Text style={styles.numberText}>{i + 1}</Text>
-                </View>
-                <Text style={styles.step}>{text}</Text>
-              </View>
-            ))}
+            <Steps steps={GUIDE[phone].steps} />
             <Text style={styles.hint}>{GUIDE[phone].note}</Text>
             <PrimaryButton title="Got it" onPress={() => setOpen(false)} />
           </View>
@@ -121,12 +132,60 @@ export function DistractingApps() {
               />
               <SecondaryButton title="Add" onPress={addDraft} style={styles.addButton} />
             </View>
-            <SecondaryButton title="How to block them" onPress={() => setGuide(true)} />
+            <View style={styles.row}>
+              <SecondaryButton title="Set a limit" onPress={() => setPage('limit')} style={styles.half} />
+              {phoneKind() !== 'android' && <SecondaryButton title="Mochi stops me" onPress={() => setPage('pause')} style={styles.half} />}
+            </View>
             <PrimaryButton title="Done" onPress={() => setOpen(false)} />
           </View>
         )}
       </Sheet>
     </>
+  );
+}
+
+function GuideTitle({ title, onBack }: { title: string; onBack: () => void }) {
+  return (
+    <View style={styles.titleRow}>
+      <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel="Back to my apps" style={styles.back}>
+        <ChevronLeft size={24} color={colors.text} strokeWidth={2.2} />
+      </Pressable>
+      <Text style={[styles.title, styles.flex]} accessibilityRole="header">
+        {title}
+      </Text>
+      <View style={styles.back} />
+    </View>
+  );
+}
+
+function Steps({ steps }: { steps: string[] }) {
+  return steps.map((text, i) => (
+    <View key={text} style={styles.row}>
+      <View style={styles.number}>
+        <Text style={styles.numberText}>{i + 1}</Text>
+      </View>
+      <Text style={styles.step}>{text}</Text>
+    </View>
+  ));
+}
+
+function PauseGuide({ copied, onCopy, onBack, onDone }: { copied: boolean; onCopy: () => void; onBack: () => void; onDone: () => void }) {
+  return (
+    <View style={styles.body}>
+      <GuideTitle title="Mochi stops me (iPhone)" onBack={onBack} />
+      <ScrollView style={styles.guideScroll} contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+        <Text style={styles.hint}>Mochi&apos;s pause page comes up every time you open the app, also when you are not focusing. So skip apps you need for family or school.</Text>
+        <Steps steps={PAUSE_STEPS} />
+        <Text style={styles.hint}>To use the app again, turn the automation off in Shortcuts.</Text>
+      </ScrollView>
+      <Text style={styles.link} selectable>
+        {pauseLink()}
+      </Text>
+      <View style={styles.row}>
+        <PrimaryButton title={copied ? 'Copied ✓' : 'Copy link'} onPress={onCopy} style={styles.half} />
+        <SecondaryButton title="Done" onPress={onDone} style={styles.half} />
+      </View>
+    </View>
   );
 }
 
@@ -168,6 +227,9 @@ const styles = StyleSheet.create({
     outlineWidth: 0,
   },
   addButton: { width: 84 },
+  half: { flex: 1, paddingHorizontal: 8 },
+  guideScroll: { maxHeight: 330, flexGrow: 0 },
+  link: { fontFamily: font[700], fontSize: 14, color: colors.yellow, textAlign: 'center' },
   number: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.bgDeep, alignItems: 'center', justifyContent: 'center' },
   numberText: { fontFamily: font[800], fontSize: 15, color: colors.green },
   step: { flex: 1, fontFamily: font[700], fontSize: 16, lineHeight: 22, color: colors.text },

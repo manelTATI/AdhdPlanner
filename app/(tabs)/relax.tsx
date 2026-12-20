@@ -1,11 +1,10 @@
 // Relax: a guided breathing bubble, gentle yoga, and "How do you feel now?".
 import { router } from 'expo-router';
 import { Play } from 'lucide-react-native';
-import { memo, useEffect, useId, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { useReducedMotion } from 'react-native-reanimated';
-import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 
+import { BreathBall } from '@/components/BreathBall';
 import { TAB_SCROLL_BOTTOM } from '@/components/MiniPlayer';
 import { Chip, PrimaryButton, Screen, Sheet } from '@/components/ui';
 import { breathAt, LENGTHS, MOODS, PATTERNS, PHASE_LABEL, useRelaxSettings, YOGA, type BreathPhase } from '@/data/relax';
@@ -69,30 +68,10 @@ export default function RelaxScreen() {
 }
 
 const SCALE: Record<BreathPhase, number> = { in: 1, hold: 1, out: 0.62 };
-const IDLE_SCALE = 0.75;
-const BUBBLE = 190;
-
-/** The green ball itself. It never changes, so it is drawn once and only scaled. */
-const Ball = memo(function Ball() {
-  const id = `ball${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
-  return (
-    <Svg width={BUBBLE} height={BUBBLE}>
-      <Defs>
-        <RadialGradient id={id} cx="35%" cy="30%" r="75%" fx="35%" fy="30%">
-          <Stop offset="0" stopColor="#A8E8B4" />
-          <Stop offset="0.55" stopColor="#4E9F68" />
-          <Stop offset="1" stopColor="#1E4A37" />
-        </RadialGradient>
-      </Defs>
-      <Circle cx={BUBBLE / 2} cy={BUBBLE / 2} r={BUBBLE / 2} fill={`url(#${id})`} />
-    </Svg>
-  );
-});
 
 function BreathingCard() {
   const { minutes, pattern } = useRelaxSettings();
   const addRelaxWin = useStore((s) => s.addRelaxWin);
-  const reduceMotion = useReducedMotion();
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [finished, setFinished] = useState(false);
@@ -134,12 +113,6 @@ function BreathingCard() {
   // The bubble glides to its new size over the whole phase.
   const p = PATTERNS[pattern];
   const seconds = phase === 'in' ? p.inhale : phase === 'hold' ? p.hold : p.exhale;
-  const scale = running && !reduceMotion ? SCALE[phase] : IDLE_SCALE;
-  const glide = {
-    transitionProperty: 'transform',
-    transitionDuration: running ? seconds * 1000 : 400,
-    transitionTimingFunction: 'ease-in-out',
-  } as const;
 
   const start = () => {
     const t = Date.now();
@@ -152,16 +125,12 @@ function BreathingCard() {
 
   return (
     <View style={styles.breathCard}>
-      <View style={styles.bubbleBox}>
-        <Animated.View style={[styles.halo, glide, { transform: [{ scale: scale * 1.14 }] }]} />
-        <Animated.View style={[styles.bubble, glide, { transform: [{ scale }] }]}>
-          <Ball />
-        </Animated.View>
+      <BreathBall scale={running ? SCALE[phase] : null} seconds={seconds}>
         <Text style={styles.phase} accessibilityLiveRegion="polite">
           {running ? PHASE_LABEL[phase] : 'Ready?'}
         </Text>
         <Text style={styles.count}>{running ? secondsLeft : '🌿'}</Text>
-      </View>
+      </BreathBall>
       {running && (
         <Text style={styles.timeLeft}>
           {Math.floor(leftSeconds / 60)}:{String(leftSeconds % 60).padStart(2, '0')} left
@@ -245,18 +214,6 @@ const styles = StyleSheet.create({
     padding: 16,
     alignItems: 'center',
     gap: 12,
-  },
-  bubbleBox: { width: 220, height: 220, alignItems: 'center', justifyContent: 'center' },
-  bubble: { position: 'absolute', left: 15, top: 15, width: BUBBLE, height: BUBBLE },
-  // A soft ring of light. Cheaper to move than a blurred shadow.
-  halo: {
-    position: 'absolute',
-    left: 15,
-    top: 15,
-    width: BUBBLE,
-    height: BUBBLE,
-    borderRadius: BUBBLE / 2,
-    backgroundColor: 'rgba(123,211,137,0.16)',
   },
   timeLeft: { fontFamily: font[700], fontSize: 14, color: colors.textSoft, fontVariant: ['tabular-nums'] },
   phase: { fontFamily: font[800], fontSize: 17, color: '#0F2A1F' },
