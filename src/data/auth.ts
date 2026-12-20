@@ -16,6 +16,8 @@ type Auth = {
   /** "Continue without an account": everything stays on this device. */
   localOnly: boolean;
   setLocalOnly: (localOnly: boolean) => void;
+  /** Someone has logged in on this device before, so the login page opens on "I have an account". */
+  hadAccount: boolean;
 };
 
 export const useAuth = create<Auth>()(
@@ -24,12 +26,13 @@ export const useAuth = create<Auth>()(
       session: null,
       ready: supabase == null, // no keys in .env: nothing to wait for
       localOnly: false,
+      hadAccount: false,
       setLocalOnly: (localOnly) => set({ localOnly }),
     }),
     {
       name: 'adhd-planner/auth',
       storage: createJSONStorage(() => AsyncStorage),
-      partialize: ({ localOnly }) => ({ localOnly }),
+      partialize: ({ localOnly, hadAccount }) => ({ localOnly, hadAccount }),
     },
   ),
 );
@@ -45,7 +48,7 @@ export function startAuth() {
     .then(({ data }) => useAuth.setState({ session: data.session, ready: true }))
     .catch(() => useAuth.setState({ ready: true }));
   sb.auth.onAuthStateChange((_event, session) => {
-    useAuth.setState({ session, ready: true, ...(session ? { localOnly: false } : {}) });
+    useAuth.setState({ session, ready: true, ...(session ? { localOnly: false, hadAccount: true } : {}) });
   });
 }
 
@@ -56,10 +59,10 @@ export const MIN_PASSWORD = 6;
 function gentleMessage(error: { code?: string; status?: number; name?: string }): string {
   switch (error.code) {
     case 'invalid_credentials':
-      return "That email and password don't match. Try again, or create an account if you're new here.";
+      return "That email and password don't match. Check both, or tap \"I'm new\" if you don't have an account yet.";
     case 'user_already_exists':
     case 'email_exists':
-      return 'You already have an account with this email 🌱 Tap "Log in" instead.';
+      return 'You already have an account with this email 🌱 Type its password to log in.';
     case 'weak_password':
       return `Let's make the password a little longer: ${MIN_PASSWORD} characters or more.`;
     case 'same_password':
@@ -86,13 +89,21 @@ export async function logIn(email: string, password: string): Promise<string | n
   return error ? gentleMessage(error) : null;
 }
 
-/** Create an account and log in. Returns null when it worked, or a gentle message to show. */
-export async function createAccount(email: string, password: string): Promise<string | null> {
-  if (!supabase) return NO_SYNC;
+/**
+ * Create an account and log in. `message` is null when it worked, or a gentle message to show.
+ * `exists`: this email already has an account, with another password.
+ */
+export async function createAccount(email: string, password: string): Promise<{ message: string | null; exists?: boolean }> {
+  if (!supabase) return { message: NO_SYNC };
   const { data, error } = await supabase.auth.signUp({ email: email.trim(), password });
-  if (error) return gentleMessage(error);
+  if (error?.code === 'user_already_exists' || error?.code === 'email_exists') {
+    // Same email and the right password: they just want to get in.
+    const again = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    return again.error ? { message: gentleMessage(error), exists: true } : { message: null };
+  }
+  if (error) return { message: gentleMessage(error) };
   // No session: Supabase still has "Confirm email" turned on.
-  return data.session ? null : gentleMessage({ code: 'email_not_confirmed' });
+  return { message: data.session ? null : gentleMessage({ code: 'email_not_confirmed' }) };
 }
 
 /** Choose a (new) password while logged in. Returns null when it worked, or a gentle message to show. */

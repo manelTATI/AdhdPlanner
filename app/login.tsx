@@ -1,4 +1,5 @@
 // Login: shown before the Welcome guide when nobody is logged in. Email and password, no confirmation email.
+// Two tabs, "I'm new" and "I have an account", each with one button, so nobody presses the wrong one.
 import { router } from 'expo-router';
 import { Eye, EyeOff } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
@@ -7,9 +8,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MochiAvatar } from '@/components/MochiAvatar';
 import { MovingBackground } from '@/components/MovingBackground';
-import { PrimaryButton, SecondaryButton } from '@/components/ui';
+import { PrimaryButton } from '@/components/ui';
 import { createAccount, logIn, MIN_PASSWORD, useAuth } from '@/data/auth';
 import { colors, font } from '@/theme';
+
+type Mode = 'new' | 'have';
+const TABS: { mode: Mode; label: string }[] = [
+  { mode: 'new', label: "I'm new" },
+  { mode: 'have', label: 'I have an account' },
+];
 
 const looksLikeEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.trim());
 
@@ -17,10 +24,11 @@ export default function LoginScreen() {
   const insets = useSafeAreaInsets();
   const signedIn = useAuth((s) => s.session != null);
   const setLocalOnly = useAuth((s) => s.setLocalOnly);
+  const [mode, setMode] = useState<Mode>(() => (useAuth.getState().hadAccount ? 'have' : 'new'));
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [busy, setBusy] = useState<'login' | 'create' | null>(null);
+  const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const passwordRef = useRef<TextInputInstance>(null);
 
@@ -29,17 +37,27 @@ export default function LoginScreen() {
     if (signedIn) router.replace('/');
   }, [signedIn]);
 
-  const submit = async (kind: 'login' | 'create') => {
+  const submit = async () => {
     if (busy) return;
     if (!looksLikeEmail(email)) return setMessage('Type your email first, like name@example.com.');
     if (!password) return setMessage('Now type your password.');
-    if (kind === 'create' && password.length < MIN_PASSWORD) {
+    if (mode === 'new' && password.length < MIN_PASSWORD) {
       return setMessage(`Let's make the password a little longer: ${MIN_PASSWORD} characters or more.`);
     }
     setMessage(null);
-    setBusy(kind);
-    setMessage(await (kind === 'login' ? logIn(email, password) : createAccount(email, password)));
-    setBusy(null);
+    setBusy(true);
+    if (mode === 'have') {
+      setMessage(await logIn(email, password));
+    } else {
+      const result = await createAccount(email, password);
+      setMessage(result.message);
+      if (result.exists) {
+        setMode('have');
+        setPassword('');
+        passwordRef.current?.focus();
+      }
+    }
+    setBusy(false);
   };
 
   const skip = () => {
@@ -63,9 +81,29 @@ export default function LoginScreen() {
           <Text style={styles.title} accessibilityRole="header">
             Welcome to your calm todo 🌱
           </Text>
-          <Text style={styles.subtitle}>Log in so your tasks follow you on phone and laptop.</Text>
+          <Text style={styles.subtitle}>{mode === 'new' ? 'Make a free account, so your tasks follow you on phone and laptop.' : 'Welcome back! Log in to see your tasks.'}</Text>
 
           <View style={styles.form}>
+            <View style={styles.tabs} accessibilityRole="tablist">
+              {TABS.map((t) => {
+                const selected = t.mode === mode;
+                return (
+                  <Pressable
+                    key={t.mode}
+                    onPress={() => {
+                      setMode(t.mode);
+                      setMessage(null);
+                    }}
+                    disabled={busy}
+                    accessibilityRole="tab"
+                    aria-selected={selected}
+                    style={[styles.tab, selected && styles.tabSelected]}
+                  >
+                    <Text style={[styles.tabText, selected && styles.tabTextSelected]}>{t.label}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
             <TextInput
               value={email}
               onChangeText={(t) => {
@@ -95,15 +133,15 @@ export default function LoginScreen() {
                   setPassword(t);
                   setMessage(null);
                 }}
-                onSubmitEditing={() => submit('login')}
-                placeholder={`Password (${MIN_PASSWORD} characters or more)`}
+                onSubmitEditing={submit}
+                placeholder={mode === 'new' ? `Choose a password (${MIN_PASSWORD}+ characters)` : 'Your password'}
                 placeholderTextColor={colors.textMuted}
                 accessibilityLabel="Password"
                 secureTextEntry={!showPassword}
                 autoCapitalize="none"
                 autoCorrect={false}
-                autoComplete="current-password"
-                textContentType="password"
+                autoComplete={mode === 'new' ? 'new-password' : 'current-password'}
+                textContentType={mode === 'new' ? 'newPassword' : 'password'}
                 returnKeyType="go"
                 maxLength={72}
                 style={[styles.input, styles.passwordInput]}
@@ -122,8 +160,14 @@ export default function LoginScreen() {
                 {message}
               </Text>
             )}
-            <PrimaryButton title={busy === 'login' ? 'Logging in…' : 'Log in'} onPress={() => submit('login')} disabled={busy != null} />
-            <SecondaryButton title={busy === 'create' ? 'Creating…' : 'Create account'} onPress={() => submit('create')} />
+            {mode === 'new' ? (
+              <PrimaryButton title={busy ? 'Creating…' : 'Create my account'} onPress={submit} disabled={busy} />
+            ) : (
+              <>
+                <PrimaryButton title={busy ? 'Logging in…' : 'Log in'} onPress={submit} disabled={busy} />
+                <Text style={styles.hint}>Forgot it? On a device where you are still logged in, choose a new one in Settings → Account.</Text>
+              </>
+            )}
           </View>
 
           <Pressable onPress={skip} accessibilityRole="button" hitSlop={8} style={styles.skip}>
@@ -143,6 +187,12 @@ const styles = StyleSheet.create({
   title: { fontFamily: font[800], fontSize: 28, color: colors.text, textAlign: 'center' },
   subtitle: { fontFamily: font[400], fontSize: 16, color: colors.textSoft, textAlign: 'center', maxWidth: 300 },
   form: { alignSelf: 'stretch', gap: 12, marginTop: 14 },
+  tabs: { flexDirection: 'row', padding: 4, gap: 4, borderRadius: 18, backgroundColor: colors.bgDeep },
+  tab: { flex: 1, minHeight: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  tabSelected: { backgroundColor: colors.line },
+  tabText: { fontFamily: font[700], fontSize: 15, color: colors.textMuted },
+  tabTextSelected: { fontFamily: font[800], color: colors.text },
+  hint: { fontFamily: font[600], fontSize: 13, lineHeight: 18, color: colors.textMuted, textAlign: 'center' },
   input: {
     height: 56,
     backgroundColor: colors.bgDeep,
