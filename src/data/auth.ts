@@ -6,6 +6,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { supabase } from '@/lib/supabase';
 
+import { useDistractions } from './distractions';
 import { useStore } from './store';
 import { stopSync, syncNow } from './sync';
 
@@ -125,5 +126,6 @@ export async function logOut() {
   stopSync();
   await supabase?.auth.signOut({ scope: 'local' });
   useStore.getState().resetLocal(null);
+  useDistractions.getState().clear();
   useAuth.setState({ session: null, localOnly: false });
 }

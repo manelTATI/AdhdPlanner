@@ -1,14 +1,15 @@
 // Focus: what you're working on, a visible timer with a growing plant, sound chips (they control
-// the mini player), and the app-blocking card (coming soon). Opens in 2-minute mode from "⏱ 2 min".
+// the mini player), and your own list of distracting apps. Opens in 2-minute mode from "⏱ 2 min".
 import { router, useLocalSearchParams } from 'expo-router';
-import { PhoneOff } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { TAB_SCROLL_BOTTOM } from '@/components/MiniPlayer';
+import { DistractingApps } from '@/components/DistractingApps';
 import { FocusTimer } from '@/components/FocusTimer';
 import { MochiAvatar } from '@/components/MochiAvatar';
 import { Chip, PrimaryButton, Screen, SecondaryButton, Sheet } from '@/components/ui';
+import { listApps, useDistractions } from '@/data/distractions';
 import { usePlayer } from '@/data/player';
 import { KIND_LABEL, KINDS, trackById, type TrackKind } from '@/data/tracks';
 import { focusDuration, formatClock, plantGrowth, useFocus, useNow } from '@/data/focus';
@@ -18,6 +19,9 @@ import { colors, font, radius } from '@/theme';
 
 const SOUNDS: (TrackKind | 'off')[] = [...KINDS, 'off'];
 
+/** At the start of a round, Mochi says your distracting apps can wait. */
+const REMINDER_MS = 8000;
+
 export default function FocusScreen() {
   const params = useLocalSearchParams<{ taskId?: string; mode?: string }>();
   const f = useFocus();
@@ -26,7 +30,7 @@ export default function FocusScreen() {
   // The chips show and control the mini player: Off pauses it.
   const sound = usePlayer((s) => (s.playing ? trackById(s.trackId).kind : 'off'));
   const pickSound = (s: TrackKind | 'off') => (s === 'off' ? usePlayer.getState().pause() : usePlayer.getState().playKind(s));
-  const [blockNote, setBlockNote] = useState(false);
+  const apps = useDistractions((s) => s.apps);
 
   // A kind word for 3 seconds after stopping early.
   const [stopNote, setStopNote] = useState<string | null>(null);
@@ -113,9 +117,11 @@ export default function FocusScreen() {
   const minutesLeft = Math.ceil(remaining / 60_000);
   const line =
     f.mode === 'running'
-      ? f.kind === 2
-        ? 'Just start. You can stop after 2 minutes.'
-        : 'Your plant is growing. Stay with it.'
+      ? apps.length > 0 && duration - remaining < REMINDER_MS
+        ? `${listApps(apps)} can wait 🌱`
+        : f.kind === 2
+          ? 'Just start. You can stop after 2 minutes.'
+          : 'Your plant is growing. Stay with it.'
       : 'Stopping early is okay. Your plant keeps what it grew.';
 
   return (
@@ -167,16 +173,7 @@ export default function FocusScreen() {
         </View>
       </View>
 
-      <Pressable onPress={() => setBlockNote(true)} accessibilityRole="switch" accessibilityState={{ checked: false }} style={styles.blockCard}>
-        <PhoneOff size={22} color={colors.textSoft} strokeWidth={2.2} />
-        <View style={styles.blockText}>
-          <Text style={styles.blockTitle}>Block distracting apps</Text>
-          <Text style={styles.blockSub}>{blockNote ? 'Coming soon 🌱' : 'Instagram, TikTok, YouTube'}</Text>
-        </View>
-        <View style={styles.switch}>
-          <View style={styles.knob} />
-        </View>
-      </Pressable>
+      <DistractingApps />
 
       <Sheet visible={pickerOpen} onClose={() => setPickerOpen(false)}>
         <TaskPicker
@@ -243,23 +240,8 @@ const styles = StyleSheet.create({
   sideButton: { flex: 1, paddingHorizontal: 8 },
   group: { gap: 10 },
   label: { fontFamily: font[700], fontSize: 14, color: colors.textMuted },
-  chips: { flexDirection: 'row', gap: 6 },
-  chip: { flex: 1, paddingHorizontal: 4 },
-  blockCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-    borderRadius: radius.card,
-    padding: 14,
-  },
-  blockText: { flex: 1, gap: 2 },
-  blockTitle: { fontFamily: font[700], fontSize: 15, color: colors.text },
-  blockSub: { fontFamily: font[600], fontSize: 13, color: colors.textMuted },
-  switch: { width: 52, height: 32, borderRadius: 16, backgroundColor: colors.line, padding: 3, justifyContent: 'center' },
-  knob: { width: 26, height: 26, borderRadius: 13, backgroundColor: colors.textMuted },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: { flexGrow: 1, flexBasis: '30%', paddingHorizontal: 4 },
   breakCard: {
     alignItems: 'center',
     gap: 12,

@@ -3,10 +3,10 @@
 import type { AudioSource } from 'expo-audio';
 
 /** Which Focus chip plays this track. ('rain' is all nature sounds.) */
-export type TrackKind = 'rain' | 'piano' | 'lofi' | 'noise';
+export type TrackKind = 'mozart' | 'rain' | 'piano' | 'lofi' | 'noise';
 /** The order in the sound list. */
-export const KINDS: TrackKind[] = ['piano', 'lofi', 'rain', 'noise'];
-export const KIND_LABEL: Record<TrackKind, string> = { piano: 'Piano', lofi: 'Lofi', rain: 'Nature', noise: 'Noise' };
+export const KINDS: TrackKind[] = ['mozart', 'piano', 'lofi', 'rain', 'noise'];
+export const KIND_LABEL: Record<TrackKind, string> = { mozart: 'Mozart', piano: 'Piano', lofi: 'Lofi', rain: 'Nature', noise: 'Noise' };
 
 export type Track = { id: string; title: string; kind: TrackKind; file: AudioSource };
 
@@ -21,6 +21,11 @@ export const TRACKS: Track[] = [
   { id: 'night-study', title: 'Night study', kind: 'lofi', file: require('../../assets/sounds/night-study.m4a') },
   { id: 'warm-tea', title: 'Warm tea', kind: 'lofi', file: require('../../assets/sounds/warm-tea.m4a') },
   { id: 'cat-nap', title: 'Cat nap', kind: 'lofi', file: require('../../assets/sounds/cat-nap.m4a') },
+  // Real performances, given to the public domain by Musopen (see assets/sounds/README.md).
+  { id: 'figaro', title: 'Figaro overture', kind: 'mozart', file: require('../../assets/sounds/figaro-overture.m4a') },
+  { id: 'magic-flute', title: 'Magic Flute', kind: 'mozart', file: require('../../assets/sounds/magic-flute-overture.m4a') },
+  { id: 'quartet-19', title: 'Quartet No. 19', kind: 'mozart', file: require('../../assets/sounds/quartet-19-finale.m4a') },
+  { id: 'symphony-40', title: 'Symphony No. 40', kind: 'mozart', file: require('../../assets/sounds/symphony-40.m4a') },
   { id: 'brown-noise', title: 'Brown noise', kind: 'noise', file: require('../../assets/sounds/brown-noise.wav') },
 ];
 
