@@ -27,6 +27,10 @@ export type Pose = {
   bed: number;
   /** 1 = turned around, to show the other side. */
   flip: number;
+  /** 1 = sitting on a chair. */
+  chair: number;
+  /** Shoulders moved from their rest place (shoulder rolls). */
+  sh: Pt;
   /** Camera: the point to center on, and how close. */
   cx: number;
   cy: number;
@@ -76,6 +80,8 @@ export function mix(a: Pose, b: Pose, t: number): Pose {
     roll: lerp(a.roll, b.roll, t),
     bed: lerp(a.bed, b.bed, t),
     flip: lerp(a.flip, b.flip, t),
+    chair: lerp(a.chair, b.chair, t),
+    sh: lerpPt(a.sh, b.sh, t),
     cx: lerp(a.cx, b.cx, t),
     cy: lerp(a.cy, b.cy, t),
     zoom: lerp(a.zoom, b.zoom, t),
@@ -100,6 +106,9 @@ export type Figure = {
   legsBehind: boolean;
   bed: number;
   flip: number;
+  chair: number;
+  /** The shoulder joint, which can move (shoulder rolls). */
+  arm: Pt;
   cx: number;
   cy: number;
   zoom: number;
@@ -125,15 +134,16 @@ export function solve(p: Pose): Figure {
   const up: Pt = [d[1], -d[0]]; // the back side
   const midPt = lerpPt(p.hip, shoulder, 0.5);
   const back = add(midPt, up, p.curve * 2);
-  const head = add(shoulder, dir(p.neck), NECK);
+  const armRoot = add(shoulder, p.sh);
+  const head = add(add(shoulder, p.sh, 0.3), dir(p.neck), NECK);
   const tailEnd = add(add(p.hip, d, -20), [0, -14]);
   const floor = (p.bed > 0.5 ? BED_TOP : GROUND) - 4;
   tailEnd[1] = Math.min(tailEnd[1], floor);
   const tailC = add(p.hip, d, -24);
   tailC[1] = Math.min(tailC[1], floor);
   const arm = (hand: Pt): Limb => {
-    const { mid, end } = ik(shoulder, hand, UPPER_ARM, FOREARM, 1);
-    return { root: shoulder, mid, end };
+    const { mid, end } = ik(armRoot, hand, UPPER_ARM, FOREARM, 1);
+    return { root: armRoot, mid, end };
   };
   return {
     hip: p.hip,
@@ -150,6 +160,8 @@ export function solve(p: Pose): Figure {
     legsBehind: p.roll < -0.3,
     bed: p.bed,
     flip: p.flip,
+    chair: p.chair,
+    arm: armRoot,
     cx: p.cx,
     cy: p.cy,
     zoom: p.zoom,
@@ -171,6 +183,8 @@ const base: Pose = {
   roll: 0,
   bed: 0,
   flip: 0,
+  chair: 0,
+  sh: [0, 0],
   cx: 70,
   cy: 108,
   zoom: 1.15,
@@ -233,8 +247,62 @@ export const HIP_FLEX = pose({
 });
 export const HIP_FLEX_OTHER = pose({ ...HIP_FLEX, flip: 1 });
 
+/** Sitting tall on a chair, feet flat, hands resting on the thighs. */
+export const CHAIR_SIT = pose({
+  chair: 1,
+  cx: 86,
+  cy: 98,
+  zoom: 1.05,
+  hip: [78, 125],
+  ta: -90,
+  neck: -84,
+  nf: [110, 166],
+  ff: [113, 166],
+  nh: [100, 122],
+  fh: [97, 122],
+});
+/** Shoulder positions around one roll (facing right, so "back" is to the left). */
+const shoulderAt = (sh: Pt) => pose({ ...CHAIR_SIT, sh });
+export const SHOULDER_UP = shoulderAt([0, -15]);
+export const SHOULDER_BACK = shoulderAt([-12, -6]);
+export const SHOULDER_DOWN = shoulderAt([0, 4]);
+export const SHOULDER_FORWARD = shoulderAt([11, -6]);
+/** Chin down towards the chest. */
+export const CHIN_DOWN = pose({ ...CHAIR_SIT, neck: -40, face: 55 });
+
 /** Gentle breathing on top of a held pose (`s` goes -1..1). */
 export function breathe(p: Pose, s: number): Pose {
   const lying = p.ta < -150;
   return { ...p, curve: p.curve + s * (lying ? 0.8 : 1.6), neck: p.neck + s * 1.5 };
+}
+
+// ---------- Seen from the front (head tilts) ----------
+
+export type FrontPose = {
+  /** Head tilt in degrees: + = towards the right of the screen. */
+  tilt: number;
+  /** Shoulders moved up (-) or down (+). */
+  left: number;
+  right: number;
+};
+export const FRONT_TALL: FrontPose = { tilt: 0, left: 0, right: 0 };
+// Like a mirror: your right ear goes to the right of the screen, the other shoulder stays low.
+export const TILT_RIGHT: FrontPose = { tilt: 26, left: 3, right: 0 };
+export const TILT_LEFT: FrontPose = { tilt: -26, left: 0, right: 3 };
+
+export const mixFront = (a: FrontPose, b: FrontPose, t: number): FrontPose => ({
+  tilt: lerp(a.tilt, b.tilt, t),
+  left: lerp(a.left, b.left, t),
+  right: lerp(a.right, b.right, t),
+});
+
+export type FrontFigure = { neck: Pt; tilt: number; ls: Pt; rs: Pt; la: Limb; ra: Limb };
+
+/** Sitting on a chair, facing you. */
+export function solveFront(p: FrontPose): FrontFigure {
+  const ls: Pt = [79, 82 + p.left];
+  const rs: Pt = [121, 82 + p.right];
+  const l = ik(ls, [90, 128], UPPER_ARM, FOREARM, 1);
+  const r = ik(rs, [110, 128], UPPER_ARM, FOREARM, -1);
+  return { neck: [100, 76], tilt: p.tilt, ls, rs, la: { root: ls, ...l }, ra: { root: rs, ...r } };
 }

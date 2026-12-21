@@ -52,7 +52,7 @@ export const MOODS: { kind: MoodKind; emoji: string; label: string }[] = [
 
 /** How Mochi moves to show a step (see StretchGuide). */
 export type StretchMove =
-  // Seen from the front (sitting)
+  // Sitting on a chair (head tilts are seen from the front)
   | 'breathe' | 'roll' | 'rollBack' | 'tiltRight' | 'tiltLeft' | 'nod'
   // Seen from the side (floor and bed)
   | 'kneel' | 'sitBack' | 'fold' | 'reach' | 'foldBreathe' | 'rise'
