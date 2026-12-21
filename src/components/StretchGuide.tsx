@@ -1,14 +1,17 @@
-// Mochi shows the stretch: a small cat whose head, arms and body move like the step says.
-// Plain CSS-style animations (Reanimated runs them natively), so they stay smooth while the timer counts.
+// Mochi shows the stretch. Sitting moves (neck and shoulders) are seen from the front, with plain
+// CSS-style animations (Reanimated runs them natively). Floor and bed stretches are seen from the
+// side with real joints (SideStretch), so you can see exactly how to lie, kneel and bend.
 import { memo } from 'react';
 import { StyleSheet, View, type ViewStyle } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 import Svg, { Ellipse } from 'react-native-svg';
 
 import type { StretchMove } from '@/data/relax';
+import * as F from '@/lib/stretchFigure';
 import { colors } from '@/theme';
 
 import { MochiAvatar } from './MochiAvatar';
+import { SideStretch, type SideMove } from './SideStretch';
 
 export const GUIDE_SIZE = 200;
 
@@ -25,54 +28,60 @@ type Moves = { head: Frames; body: Frames; left: Frames; right: Frames; ms: numb
 const still = (p: Pose): Frames => ({ from: p, to: p });
 const go = (a: Pose, b: Pose): Frames => ({ '0%': a, '15%': a, '80%': b, '100%': b });
 
-// Folded forward: head low, body round, arms out in front.
-const LOW_HEAD = at(0, 58);
-const LOW_BODY = at(0, 0, 0, 0.72);
-const armOut = (side: 1 | -1, deg: number) => at(0, 30, side * deg);
-
 const breathing = { head: go(REST, at(0, -5)), body: go(REST, at(0, 0, 0, 1.06)), left: go(REST, at(-2, -3)), right: go(REST, at(2, -3)) };
-const fold = { head: go(REST, LOW_HEAD), body: go(REST, LOW_BODY), left: go(REST, armOut(1, 35)), right: go(REST, armOut(-1, 35)) };
 const circle = (s: 1 | -1): Frames => ({ '0%': REST, '25%': at(s * -6, -8), '50%': at(0, -16), '75%': at(s * 6, -8), '100%': REST });
 
-const MOVES: Record<StretchMove, Moves> = {
+type FrontMove = 'breathe' | 'roll' | 'rollBack' | 'tiltRight' | 'tiltLeft' | 'nod';
+const MOVES: Record<FrontMove, Moves> = {
   breathe: { ...breathing, ms: 3500 },
-  sitBack: { head: go(at(0, -14), REST), body: go(at(0, 0, 0, 1.14), REST), left: go(at(0, -10), REST), right: go(at(0, -10), REST), ms: 2500 },
-  fold: { ...fold, ms: 4000 },
-  reach: { head: still(LOW_HEAD), body: still(LOW_BODY), left: go(armOut(1, 35), armOut(1, 105)), right: go(armOut(-1, 35), armOut(-1, 105)), ms: 3500 },
-  foldBreathe: {
-    head: go(LOW_HEAD, at(0, 52)),
-    body: go(LOW_BODY, at(0, 0, 0, 0.82)),
-    left: still(armOut(1, 105)),
-    right: still(armOut(-1, 105)),
-    ms: 4000,
-  },
-  rise: { head: go(LOW_HEAD, REST), body: go(LOW_BODY, REST), left: go(armOut(1, 35), REST), right: go(armOut(-1, 35), REST), ms: 4000 },
   roll: { head: still(REST), body: go(REST, at(0, 0, 0, 1.05)), left: circle(1), right: circle(-1), ms: 4000, loop: 'circle' },
   rollBack: { head: still(REST), body: go(REST, at(0, 0, 0, 1.05)), left: circle(1), right: circle(-1), ms: 4000, loop: 'circleBack' },
   // Like a mirror: your right is on the right of the screen.
   tiltRight: { ...breathing, head: go(REST, at(12, 2, 22)), ms: 4000 },
   tiltLeft: { ...breathing, head: go(REST, at(-12, 2, -22)), ms: 4000 },
   nod: { ...breathing, head: go(REST, at(0, 16, 0, 0.92)), ms: 4000 },
-  restLegs: { ...breathing, ms: 4500 },
-  restBelly: { ...breathing, ms: 4500 },
-  restArms: { ...breathing, ms: 4500 },
-  restFace: { ...breathing, ms: 4500 },
-  restAll: { ...breathing, ms: 4500 },
 };
 
 /** Body scan: a soft light on the part to notice. */
-const GLOW: Partial<Record<StretchMove, ViewStyle>> = {
-  restLegs: { left: 34, top: 158, width: 132, height: 42 },
-  restBelly: { left: 64, top: 108, width: 72, height: 64 },
-  restArms: { left: 26, top: 98, width: 148, height: 72 },
-  restFace: { left: 48, top: 12, width: 104, height: 92 },
-  restAll: { left: 14, top: 6, width: 172, height: 190 },
+const scan = (x: number, y: number, rx: number, ry: number): SideMove => ({ a: F.LIE_FLAT, sleepy: true, glow: { x, y, rx, ry } });
+
+const SIDE: Record<Exclude<StretchMove, FrontMove>, SideMove> = {
+  kneel: { a: F.KNEEL },
+  sitBack: { a: F.SIT },
+  fold: { a: F.CHILD_BACK },
+  reach: { a: F.CHILD },
+  foldBreathe: { a: F.CHILD, b: F.CHILD_DEEP, ms: 4000 },
+  rise: { a: F.SIT },
+  restAll: scan(100, 152, 98, 28),
+  restLegs: scan(150, 158, 38, 14),
+  restBelly: scan(92, 146, 24, 13),
+  restArms: scan(72, 164, 28, 9),
+  restFace: scan(30, 150, 25, 23),
+  lieKnees: { a: F.LIE_KNEES },
+  hugNear: { a: F.HUG_NEAR },
+  hugFar: { a: F.HUG_FAR },
+  table: { a: F.TABLE },
+  catCow: { a: F.CAT, b: F.COW, ms: 3500 },
+  rollNear: { a: F.ROLL_NEAR, arrow: 'near' },
+  rollFar: { a: F.ROLL_FAR, arrow: 'far' },
+  pelvicTilt: { a: F.TILT_ARCH, b: F.TILT_FLAT, ms: 3000, glow: { x: 98, y: 165, rx: 20, ry: 8 } },
+  hipFlex: { a: F.HIP_FLEX },
+  hipFlexOther: { a: F.HIP_FLEX_OTHER },
 };
 
+const isFront = (m: StretchMove): m is FrontMove => m in MOVES;
+
 export const StretchGuide = memo(function StretchGuide({ move, paused }: { move: StretchMove; paused: boolean }) {
+  return (
+    <View style={styles.stage} pointerEvents="none" aria-hidden importantForAccessibility="no-hide-descendants">
+      {isFront(move) ? <FrontGuide move={move} paused={paused} /> : <SideStretch move={SIDE[move]} paused={paused} />}
+    </View>
+  );
+});
+
+function FrontGuide({ move, paused }: { move: FrontMove; paused: boolean }) {
   const reduceMotion = useReducedMotion();
   const m = MOVES[move];
-  const glow = GLOW[move];
 
   const play = (frames: Frames, round = false) =>
     reduceMotion
@@ -87,7 +96,7 @@ export const StretchGuide = memo(function StretchGuide({ move, paused }: { move:
         } as const);
 
   return (
-    <View style={styles.stage} pointerEvents="none" aria-hidden importantForAccessibility="no-hide-descendants">
+    <>
       <Svg width={GUIDE_SIZE} height={GUIDE_SIZE} style={StyleSheet.absoluteFill}>
         <Ellipse cx={100} cy={182} rx={84} ry={13} fill={colors.line} />
       </Svg>
@@ -106,14 +115,11 @@ export const StretchGuide = memo(function StretchGuide({ move, paused }: { move:
         <View style={styles.paw} />
       </Animated.View>
       <Animated.View style={[styles.head, play(m.head)]}>
-        <MochiAvatar size={104} circle={104} style={styles.clear} mood={glow ? 'sleepy' : 'normal'} />
+        <MochiAvatar size={104} circle={104} style={styles.clear} />
       </Animated.View>
-      {glow && <Animated.View key={move} style={[styles.glow, glow, play(GLOW_FRAMES as unknown as Frames)]} />}
-    </View>
+    </>
   );
-});
-
-const GLOW_FRAMES = { from: { opacity: 0.12 }, to: { opacity: 0.5 } };
+}
 
 const styles = StyleSheet.create({
   stage: { width: GUIDE_SIZE, height: GUIDE_SIZE },
@@ -132,5 +138,4 @@ const styles = StyleSheet.create({
   paw: { height: 18, borderRadius: 9, margin: 2, backgroundColor: '#FFF1DC' },
   head: { position: 'absolute', left: 48, top: 6, width: 104, height: 104, transformOrigin: 'bottom' },
   clear: { backgroundColor: 'transparent' },
-  glow: { position: 'absolute', borderRadius: 60, backgroundColor: colors.green, opacity: 0.3 },
 });

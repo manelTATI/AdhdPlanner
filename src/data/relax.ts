@@ -52,9 +52,13 @@ export const MOODS: { kind: MoodKind; emoji: string; label: string }[] = [
 
 /** How Mochi moves to show a step (see StretchGuide). */
 export type StretchMove =
-  | 'breathe' | 'sitBack' | 'fold' | 'reach' | 'foldBreathe' | 'rise'
-  | 'roll' | 'rollBack' | 'tiltRight' | 'tiltLeft' | 'nod'
-  | 'restLegs' | 'restBelly' | 'restArms' | 'restFace' | 'restAll';
+  // Seen from the front (sitting)
+  | 'breathe' | 'roll' | 'rollBack' | 'tiltRight' | 'tiltLeft' | 'nod'
+  // Seen from the side (floor and bed)
+  | 'kneel' | 'sitBack' | 'fold' | 'reach' | 'foldBreathe' | 'rise'
+  | 'restLegs' | 'restBelly' | 'restArms' | 'restFace' | 'restAll'
+  | 'lieKnees' | 'hugNear' | 'hugFar' | 'table' | 'catCow'
+  | 'rollNear' | 'rollFar' | 'pelvicTilt' | 'hipFlex' | 'hipFlexOther';
 export type YogaStep = { text: string; seconds: number; move: StretchMove };
 export type Yoga = { id: string; emoji: string; name: string; line: string; steps: YogaStep[] };
 
@@ -66,12 +70,32 @@ export const YOGA: Yoga[] = [
     name: "Child's pose",
     line: '2 min · calms a busy mind',
     steps: [
-      { text: 'Kneel on the floor or your bed. Knees a little apart.', seconds: 15, move: 'breathe' },
+      { text: 'Kneel on the floor or your bed. Knees a little apart.', seconds: 15, move: 'kneel' },
       { text: 'Sit back gently on your heels.', seconds: 15, move: 'sitBack' },
       { text: 'Fold forward and rest your forehead down. Use a pillow if you like.', seconds: 20, move: 'fold' },
       { text: 'Stretch your arms forward, or rest them by your sides.', seconds: 25, move: 'reach' },
       { text: 'Breathe slowly into your back. Let your shoulders soften.', seconds: 30, move: 'foldBreathe' },
       { text: 'Slowly walk your hands back and sit up. Nice.', seconds: 15, move: 'rise' },
+    ],
+  },
+  {
+    id: 'back-hips',
+    emoji: '🐈',
+    name: 'Back and hips',
+    line: '5 min · for a stiff back',
+    steps: [
+      { text: 'Lie on your back. Bend your knees, feet flat on the floor.', seconds: 10, move: 'lieKnees' },
+      { text: 'Hug your right knee to your chest with both hands. Breathe.', seconds: 25, move: 'hugNear' },
+      { text: 'Switch sides. Hug your left knee to your chest.', seconds: 25, move: 'hugFar' },
+      { text: 'Come onto your hands and knees. Hands under shoulders, knees under hips.', seconds: 10, move: 'table' },
+      { text: 'Cat-cow: slowly round your back up, then let it sink and look up. 5 to 10 times.', seconds: 40, move: 'catCow' },
+      { text: "Child's pose: sit your hips back onto your heels, arms long in front.", seconds: 30, move: 'reach' },
+      { text: 'Lie on your back again. Knees bent, feet flat.', seconds: 10, move: 'lieKnees' },
+      { text: 'Let both knees roll gently to the right. Hold.', seconds: 10, move: 'rollNear' },
+      { text: 'Now roll them to the left. Hold.', seconds: 10, move: 'rollFar' },
+      { text: 'Pelvic tilts: press your lower back into the floor, hold, then let go. 5 to 10 times.', seconds: 45, move: 'pelvicTilt' },
+      { text: 'Lie at the edge of your bed. Let one leg hang off, and hug the other knee to your chest.', seconds: 30, move: 'hipFlex' },
+      { text: 'Turn around and switch legs.', seconds: 30, move: 'hipFlexOther' },
     ],
   },
   {
