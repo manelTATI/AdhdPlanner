@@ -1,8 +1,8 @@
 // Brain dump: talk it out with Mochi, or see the plain list of everything you dropped in.
 import { router } from 'expo-router';
-import { ArrowUp } from '@/components/icons';
+import { ArrowUp, ImagePlus, X } from '@/components/icons';
 import { useEffect, useRef, useState } from 'react';
-import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
+import { Image, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 import Animated, {
   FadeIn,
   FadeInDown,
@@ -26,6 +26,7 @@ import { sendChat, setChatNotice, useChatUi } from '@/data/chat';
 import { MAX_TEXT, selectName, useStore, type ChatMessage, type Thought } from '@/data/store';
 import { stepTick } from '@/lib/feedback';
 import { keepFocusOnSubmit } from '@/lib/keepFocus';
+import { pickImage } from '@/lib/pickImage';
 import { colors, font, radius, space } from '@/theme';
 
 const DARK = colors.bg; // dark text on yellow
@@ -103,12 +104,23 @@ function useKeyboardHeight() {
 function Talk() {
   const chat = useStore((s) => s.chat);
   const name = useStore(selectName);
-  const { typing, notice } = useChatUi();
+  const { typing, streaming, notice } = useChatUi();
   const [draft, setDraft] = useState('');
+  const [photo, setPhoto] = useState<string | null>(null);
   const scroll = useRef<ScrollViewInstance>(null);
+  const busy = typing || !!streaming;
+  const canSend = (!!draft.trim() || !!photo) && !busy;
 
   const send = () => {
-    if (sendChat(draft)) setDraft('');
+    if (!canSend) return;
+    if (sendChat(draft, photo)) {
+      setDraft('');
+      setPhoto(null);
+    }
+  };
+  const addPhoto = async () => {
+    const picked = await pickImage().catch(() => null);
+    if (picked) setPhoto(picked);
   };
 
   return (
@@ -126,10 +138,28 @@ function Talk() {
           <Message key={m.id} message={m} />
         ))}
         {typing && <TypingDots />}
-        {!typing && notice && <Bubble role="mochi" text={notice} />}
+        {!!streaming && <Bubble role="mochi" text={streaming} />}
+        {!busy && notice && <Bubble role="mochi" text={notice} />}
       </ScrollView>
 
+      {photo && (
+        <View style={styles.photoRow}>
+          <Image source={{ uri: photo }} style={styles.photo} accessibilityLabel="Photo to send" />
+          <Text style={styles.photoText}>Mochi will look at this photo</Text>
+          <Pressable onPress={() => setPhoto(null)} accessibilityRole="button" accessibilityLabel="Remove photo" hitSlop={8} style={styles.photoX}>
+            <X size={18} color={colors.text} strokeWidth={2.4} />
+          </Pressable>
+        </View>
+      )}
       <View style={styles.inputBar}>
+        <Pressable
+          onPress={addPhoto}
+          accessibilityRole="button"
+          accessibilityLabel="Add a photo"
+          style={({ pressed }) => [styles.photoButton, pressed && { opacity: 0.85 }]}
+        >
+          <ImagePlus size={22} color={colors.yellow} strokeWidth={2.2} />
+        </Pressable>
         <TextInput
           style={styles.input}
           value={draft}
@@ -144,10 +174,11 @@ function Talk() {
         />
         <Pressable
           onPress={send}
-          disabled={!draft.trim()}
+          disabled={!canSend}
           accessibilityRole="button"
           accessibilityLabel="Send"
-          style={({ pressed }) => [styles.send, !draft.trim() && { opacity: 0.5 }, pressed && { opacity: 0.85 }]}
+          accessibilityState={{ disabled: !canSend, busy }}
+          style={({ pressed }) => [styles.send, !canSend && { opacity: 0.5 }, pressed && { opacity: 0.85 }]}
         >
           <ArrowUp size={24} color={DARK} strokeWidth={2.6} />
         </Pressable>
@@ -391,6 +422,30 @@ const styles = StyleSheet.create({
     outlineWidth: 0,
   },
   send: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.yellow, alignItems: 'center', justifyContent: 'center' },
+  photoButton: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 2,
+    borderColor: colors.line,
+    backgroundColor: 'rgba(11,33,24,0.92)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  photoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 8,
+    padding: 8,
+    borderRadius: 16,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+  },
+  photo: { width: 44, height: 44, borderRadius: 10 },
+  photoText: { flex: 1, fontFamily: font[600], fontSize: 14, color: colors.textSoft },
+  photoX: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   thoughtsContent: { gap: 16, paddingTop: 4 },
   inputCard: {
     backgroundColor: colors.card,

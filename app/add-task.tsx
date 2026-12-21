@@ -41,7 +41,7 @@ export default function AddTaskScreen() {
   const [pickedList, setPickedList] = useState<'today' | 'someday'>('today');
   const [fullTaps, setFullTaps] = useState(0);
 
-  const { split } = useSplit();
+  const { split, splitting } = useSplit();
   const hasMochiSteps = steps.some((s) => s.fromMochi);
 
   const emoji = pickedEmoji ?? suggestEmoji(title);
@@ -56,8 +56,9 @@ export default function AddTaskScreen() {
 
   function splitIt() {
     // Re-split: Mochi's earlier steps make way for the new ones; your own steps stay.
-    setSteps((s) => s.filter((x) => !x.fromMochi));
-    split(title, tag, (text, i) => setSteps((s) => [...s, { id: Date.now() + i, title: text, done: false, fromMochi: true }]));
+    void split(title, tag, (text, i) =>
+      setSteps((s) => [...(i === 0 ? s.filter((x) => !x.fromMochi) : s), { id: Date.now() + i, title: text, done: false, fromMochi: true }]),
+    );
   }
 
   const removeStep = (id: number) => setSteps((s) => s.filter((x) => x.id !== id));
@@ -130,10 +131,10 @@ export default function AddTaskScreen() {
                 <Text style={styles.stepsTitle}>Small steps</Text>
                 <Pressable
                   onPress={splitIt}
-                  disabled={!title.trim()}
+                  disabled={!title.trim() || splitting}
                   accessibilityRole="button"
-                  accessibilityLabel={hasMochiSteps ? 'Split it again' : 'Split it for me'}
-                  accessibilityState={{ disabled: !title.trim() }}
+                  accessibilityLabel={splitting ? 'Mochi is thinking' : hasMochiSteps ? 'Split it again' : 'Split it for me'}
+                  accessibilityState={{ disabled: !title.trim() || splitting, busy: splitting }}
                   hitSlop={6}
                   style={({ pressed }) => [styles.splitPill, !title.trim() && styles.splitOff, pressed && { opacity: 0.85 }]}
                 >
@@ -142,7 +143,7 @@ export default function AddTaskScreen() {
                   ) : (
                     <Sparkles size={14} color={colors.yellow} strokeWidth={2.2} />
                   )}
-                  <Text style={styles.splitText}>{hasMochiSteps ? 'Split again' : 'Split it for me'}</Text>
+                  <Text style={styles.splitText}>{splitting ? 'Thinking…' : hasMochiSteps ? 'Split again' : 'Split it for me'}</Text>
                 </Pressable>
               </View>
               <Text style={styles.stepsHint}>Each step moves the bar a little. Tiny steps are fine.</Text>

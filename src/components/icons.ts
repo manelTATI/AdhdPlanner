@@ -14,6 +14,7 @@ export { default as Eye } from 'lucide-react-native/icons/eye';
 export { default as EyeOff } from 'lucide-react-native/icons/eye-off';
 export { default as Flag } from 'lucide-react-native/icons/flag';
 export { default as Gift } from 'lucide-react-native/icons/gift';
+export { default as ImagePlus } from 'lucide-react-native/icons/image-plus';
 export { default as Leaf } from 'lucide-react-native/icons/leaf';
 export { default as Lightbulb } from 'lucide-react-native/icons/lightbulb';
 export { default as ListChecks } from 'lucide-react-native/icons/list-checks';

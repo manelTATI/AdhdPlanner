@@ -16,7 +16,7 @@ export function StepsSheet({ taskId, onClose, onAllDone }: { taskId: string | nu
   const addSteps = useStore((s) => s.addSteps);
   const done = task?.steps.filter((s) => s.done).length ?? 0;
   const removeTask = useStore((s) => s.removeTask);
-  const { split } = useSplit();
+  const { split, splitting } = useSplit();
   // The first tap asks, the second one deletes.
   const [askDelete, setAskDelete] = useState<string | null>(null);
   const asking = task != null && askDelete === task.id;
@@ -29,7 +29,7 @@ export function StepsSheet({ taskId, onClose, onAllDone }: { taskId: string | nu
   const splitIt = () => {
     if (!task) return;
     const id = task.id;
-    split(task.title, task.tag, (step) => addSteps(id, [step]));
+    void split(task.title, task.tag, (step) => addSteps(id, [step]));
   };
 
   return (
@@ -77,9 +77,16 @@ export function StepsSheet({ taskId, onClose, onAllDone }: { taskId: string | nu
             <Text style={styles.empty}>No steps for this one yet. Want Mochi to split it?</Text>
           )}
           {!task.doneAt && (
-            <Pressable onPress={splitIt} accessibilityRole="button" hitSlop={4} style={({ pressed }) => [styles.split, pressed && { opacity: 0.85 }]}>
+            <Pressable
+              onPress={splitIt}
+              disabled={splitting}
+              accessibilityRole="button"
+              accessibilityState={{ busy: splitting }}
+              hitSlop={4}
+              style={({ pressed }) => [styles.split, (pressed || splitting) && { opacity: 0.7 }]}
+            >
               <Sparkles size={16} color={colors.yellow} strokeWidth={2.2} />
-              <Text style={styles.splitText}>Split it</Text>
+              <Text style={styles.splitText}>{splitting ? 'Mochi is thinking…' : 'Split it'}</Text>
             </Pressable>
           )}
           <Pressable
