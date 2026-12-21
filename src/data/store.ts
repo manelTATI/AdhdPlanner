@@ -597,7 +597,7 @@ export const useStore = create<State>()(
 
         applyIncoming: (rows, cursors) =>
           set((s) => {
-            let { tasks, thoughts, points, sessions, moods, chat, name, guideSeen, avatarUrl, nudges } = s;
+            let { tasks, thoughts, points, sessions, moods, chat, name, nameAsked, guideSeen, avatarUrl, nudges } = s;
             const isDirty = (key: string) => key in s.dirty;
             for (const inc of rows) {
               const key = `${inc.table}:${inc.table === 'profiles' ? 'me' : inc.row.id}`;
@@ -655,7 +655,11 @@ export const useStore = create<State>()(
                   break;
                 }
                 case 'profiles': {
-                  if (inc.row.name) name = inc.row.name;
+                  // A name saved in your account is your real one (even "Manel", the old example name).
+                  if (inc.row.name) {
+                    name = inc.row.name;
+                    nameAsked = true;
+                  }
                   guideSeen = guideSeen || inc.row.guideSeen;
                   avatarUrl = inc.row.avatarUrl ?? avatarUrl;
                   nudges = inc.row.nudges;
@@ -664,7 +668,7 @@ export const useStore = create<State>()(
               }
             }
             tasks = [...tasks].sort((a, b) => a.sortOrder - b.sortOrder);
-            const next = { tasks, thoughts, points, sessions, moods, chat, name, guideSeen, avatarUrl, nudges, cursors: { ...s.cursors, ...cursors } };
+            const next = { tasks, thoughts, points, sessions, moods, chat, name, nameAsked, guideSeen, avatarUrl, nudges, cursors: { ...s.cursors, ...cursors } };
             return { ...next, ...derive({ ...s, ...next }) };
           }),
 

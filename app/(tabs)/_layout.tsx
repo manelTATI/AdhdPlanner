@@ -7,6 +7,7 @@ import { MenuEdgeSwipe, SideMenu } from "@/components/SideMenu";
 import { TabBar } from "@/components/TabBar";
 import { useAuth } from "@/data/auth";
 import { isAway, useStore } from "@/data/store";
+import { useSyncStatus } from "@/data/sync";
 import { syncConfigured } from "@/lib/env";
 import { colors } from "@/theme";
 
@@ -15,6 +16,17 @@ let openChecked = false;
 
 export default function TabsLayout() {
   const guideSeen = useStore((s) => s.guideSeen);
+  // Just logged in on this phone: wait for the account's data, so we don't show the welcome guide
+  // (or ask your name) again before your saved answers arrive.
+  const loggedIn = useAuth((s) => !!s.session);
+  const pulled = useSyncStatus((s) => s.pulled);
+  const [gaveUp, setGaveUp] = useState(false); // a very slow connection: don't wait more than 8 seconds
+  useEffect(() => {
+    if (!loggedIn || pulled || guideSeen) return;
+    const timer = setTimeout(() => setGaveUp(true), 8000);
+    return () => clearTimeout(timer);
+  }, [loggedIn, pulled, guideSeen]);
+  const waitingForAccount = loggedIn && !pulled && !gaveUp;
   // Log in first (unless sync isn't set up in .env, or you chose to stay local).
   const needsLogin = useAuth(
     (s) => syncConfigured && !s.session && !s.localOnly,
@@ -31,6 +43,7 @@ export default function TabsLayout() {
   }, []);
 
   if (needsLogin) return <Redirect href="/login" />;
+  if (!guideSeen && waitingForAccount) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
   if (!guideSeen) return <Redirect href="/welcome-guide" />;
   if (away) return <Redirect href="/welcome-back" />;
 

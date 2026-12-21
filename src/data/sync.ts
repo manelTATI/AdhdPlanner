@@ -25,7 +25,8 @@ import {
 
 export type SyncStatus = 'local' | 'syncing' | 'synced' | 'offline';
 /** For the little cloud on Me: local = not logged in, offline = saved on this device for now. */
-export const useSyncStatus = create<{ status: SyncStatus }>(() => ({ status: 'local' }));
+/** `pulled`: the account's data has come down at least once since logging in (or it failed, e.g. offline). */
+export const useSyncStatus = create<{ status: SyncStatus; pulled: boolean }>(() => ({ status: 'local', pulled: false }));
 const setStatus = (status: SyncStatus) => useSyncStatus.setState({ status });
 
 // Postgres errors that will never work on a retry (bad data, broken rule, not allowed).
@@ -96,7 +97,7 @@ export function stopSync() {
   stops = [];
   if (channel) supabase?.removeChannel(channel);
   channel = null;
-  setStatus('local');
+  useSyncStatus.setState({ status: 'local', pulled: false });
 }
 
 /** Sync now and wait for it (used before logging out). Resolves false if it could not finish. */
@@ -132,6 +133,7 @@ function run(): Promise<void> {
       await syncPhoto(sb, uid); // a new photo from here goes up first, so the profile row points at it
       await upload(sb, uid);
       await download(sb, uid);
+      if (userId === uid) useSyncStatus.setState({ pulled: true });
       if (userId === uid) useStore.getState().clearOldDemo(); // examples saved by older versions
       await syncPhoto(sb, uid); // a new photo from another device comes down
       if (userId !== uid) return; // logged out meanwhile
@@ -146,7 +148,7 @@ function run(): Promise<void> {
       // Offline or a hiccup: everything is saved on this device. Try again a bit later.
       if (__DEV__) console.log('[sync] will retry:', e instanceof Error ? e.message : e);
       failures++;
-      setStatus('offline');
+      useSyncStatus.setState({ status: 'offline', pulled: true }); // don't keep anyone waiting: their data is on this device
       schedule(Math.min(60_000, 3000 * 2 ** Math.min(failures, 5)));
     }
   })().finally(() => {
