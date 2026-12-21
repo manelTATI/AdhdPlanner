@@ -1,5 +1,5 @@
 // Bottom sheet with a task's steps. Ticking a step gives +2 points and moves its bar.
-import { Check, Sparkles, Trash2 } from 'lucide-react-native';
+import { Check, Sparkles, Trash2 } from '@/components/icons';
 import { useState } from 'react';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { Pressable, StyleSheet, Text, View } from 'react-native';

@@ -1,10 +1,10 @@
 // A guided yoga routine: one step at a time, with a ring timer, Next and Pause.
 import { router, useLocalSearchParams } from 'expo-router';
-import { ChevronLeft, X } from 'lucide-react-native';
+import { ChevronLeft, X } from '@/components/icons';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { cancelAnimation, Easing, FadeIn, useAnimatedProps, useSharedValue, withTiming } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeInsets } from '@/lib/safeArea';
 import Svg, { Circle } from 'react-native-svg';
 
 import { MochiAvatar } from '@/components/MochiAvatar';
@@ -25,7 +25,7 @@ const ArcCircle = Animated.createAnimatedComponent(Circle);
 export default function YogaScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const yoga = yogaById(id);
-  const insets = useSafeAreaInsets();
+  const insets = useSafeInsets();
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const [seconds, setSeconds] = useState(yoga?.steps[0].seconds ?? 0);

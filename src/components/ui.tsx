@@ -3,7 +3,7 @@ import type { ReactNode, Ref } from 'react';
 import { useEffect } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeInsets } from '@/lib/safeArea';
 
 import { MovingBackground } from '@/components/MovingBackground';
 import { colors, font, PHONE_WIDTH, radius, space } from '@/theme';
@@ -86,7 +86,7 @@ export function Screen({
   scrollRef?: Ref<ScrollViewInstance>;
   contentStyle?: StyleProp<ViewStyle>;
 }) {
-  const insets = useSafeAreaInsets();
+  const insets = useSafeInsets();
   // Longhand paddings only: on web a `padding` shorthand here would beat a screen's own paddingBottom.
   const pad = [{ paddingTop: insets.top + space.screen, paddingHorizontal: space.screen, paddingBottom: space.screen }, contentStyle];
   return (
@@ -105,7 +105,7 @@ export function Screen({
 
 /** Bottom sheet. Kept phone-width on wide web windows. */
 export function Sheet({ visible, onClose, children }: { visible: boolean; onClose: () => void; children: ReactNode }) {
-  const insets = useSafeAreaInsets();
+  const insets = useSafeInsets();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.sheetWrap}>

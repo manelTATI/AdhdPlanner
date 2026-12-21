@@ -1,9 +1,9 @@
 // Custom tab bar: 5 equal tabs, 24 px icon over a 12 px label. Active = yellow.
 import type { Tabs } from 'expo-router';
-import { Leaf, Lightbulb, ListChecks, Timer, User, type LucideIcon } from 'lucide-react-native';
+import { Leaf, Lightbulb, ListChecks, Timer, User, type LucideIcon } from '@/components/icons';
 import type { ComponentProps } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeInsets } from '@/lib/safeArea';
 
 import { colors, font } from '@/theme';
 
@@ -15,7 +15,7 @@ const ICONS: Record<string, LucideIcon> = { index: ListChecks, 'brain-dump': Lig
 export const tabBarHeight = (insetBottom: number) => 84 + Math.max(0, insetBottom - 10);
 
 export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTabBarProps) {
-  const insets = useSafeAreaInsets();
+  const insets = useSafeInsets();
   return (
     <View style={[styles.bar, { height: tabBarHeight(insets.bottom), paddingBottom: Math.max(10, insets.bottom) }]}>
       {state.routes.map((route, index) => {

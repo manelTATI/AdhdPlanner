@@ -2,7 +2,7 @@
 // Tap the circle: pop + light haptic + 10 points, then it slides into the Done list.
 // Tap the card: steps sheet. Tap "⏱ 2 min": Focus in 2-minute mode.
 import { router } from 'expo-router';
-import { Check } from 'lucide-react-native';
+import { Check } from '@/components/icons';
 import { useEffect } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';

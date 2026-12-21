@@ -1,5 +1,5 @@
 // "Remind me if I leave" on Focus: one tap turns it on (and asks for notifications), one tap turns it off.
-import { Bell, BellOff } from 'lucide-react-native';
+import { Bell, BellOff } from '@/components/icons';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 

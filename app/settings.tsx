@@ -1,6 +1,6 @@
 // Settings: name, profile picture, welcome guide, Mochi's nudges, quiet hours, sound volume, and your account.
 import { router } from 'expo-router';
-import { ChevronLeft, ChevronRight } from 'lucide-react-native';
+import { ChevronLeft, ChevronRight } from '@/components/icons';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 

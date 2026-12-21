@@ -1,10 +1,10 @@
 // Login: shown before the Welcome guide when nobody is logged in. Email and password, no confirmation email.
 // Two tabs, "I'm new" and "I have an account", each with one button, so nobody presses the wrong one.
 import { router } from 'expo-router';
-import { Eye, EyeOff } from 'lucide-react-native';
+import { Eye, EyeOff } from '@/components/icons';
 import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, type TextInputInstance, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeInsets } from '@/lib/safeArea';
 
 import { MochiAvatar } from '@/components/MochiAvatar';
 import { MovingBackground } from '@/components/MovingBackground';
@@ -22,7 +22,7 @@ const TABS: { mode: Mode; label: string }[] = [
 const looksLikeEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.trim());
 
 export default function LoginScreen() {
-  const insets = useSafeAreaInsets();
+  const insets = useSafeInsets();
   const signedIn = useAuth((s) => s.session != null);
   const setLocalOnly = useAuth((s) => s.setLocalOnly);
   const [mode, setMode] = useState<Mode>(() => (useAuth.getState().hadAccount ? 'have' : 'new'));

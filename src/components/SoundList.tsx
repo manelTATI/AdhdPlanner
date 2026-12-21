@@ -1,5 +1,5 @@
 // The list of all sounds, by kind. Opens from the mini player.
-import { Pause, Play } from 'lucide-react-native';
+import { Pause, Play } from '@/components/icons';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { usePlayer } from '@/data/player';

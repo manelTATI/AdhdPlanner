@@ -1,6 +1,6 @@
 // Me: profile, level, 3 tiles, next level, a wins-only coach line, this week, and the Done list.
 import { router } from 'expo-router';
-import { Check, Star } from 'lucide-react-native';
+import { Check, Star } from '@/components/icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useShallow } from 'zustand/react/shallow';
 

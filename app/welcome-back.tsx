@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { useEffect } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeInsets } from '@/lib/safeArea';
 
 import { MochiAvatar } from '@/components/MochiAvatar';
 import { MovingBackground } from '@/components/MovingBackground';
@@ -12,7 +12,7 @@ import { useStore, type Task } from '@/data/store';
 import { colors, font } from '@/theme';
 
 export default function WelcomeBack() {
-  const insets = useSafeAreaInsets();
+  const insets = useSafeInsets();
   // The task that was on Today most recently, from the ones that just moved to Someday.
   const firstOpen = useStore((s) =>
     s.tasks.filter((t) => !t.doneAt && s.justMoved.includes(t.id)).reduce<Task | null>((a, b) => (a && a.sortOrder > b.sortOrder ? a : b), null),

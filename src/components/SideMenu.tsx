@@ -2,11 +2,11 @@
 // Slides in 40 px and fades 0.4 → 1 over 0.35 s (Reduce motion: no slide). The dim overlay closes it.
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, type Href } from 'expo-router';
-import { Award, Bell, Flag, Gift, Leaf, Lightbulb, ListChecks, Moon, Settings, Timer, type LucideIcon } from 'lucide-react-native';
+import { Award, Bell, Flag, Gift, Leaf, Lightbulb, ListChecks, Moon, Settings, Timer, type LucideIcon } from '@/components/icons';
 import { useEffect, useId, useState } from 'react';
 import { BackHandler, PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeInsets } from '@/lib/safeArea';
 import Svg, { Path } from 'react-native-svg';
 import { create } from 'zustand';
 
@@ -46,7 +46,7 @@ export function SideMenu() {
   const open = useMenu((s) => s.open);
   const [mounted, setMounted] = useState(open);
   const [note, setNote] = useState<string | null>(null);
-  const insets = useSafeAreaInsets();
+  const insets = useSafeInsets();
   const reduceMotion = useReducedMotion();
   const progress = useSharedValue(0);
   const hasNewNudge = useHasNewNudge();

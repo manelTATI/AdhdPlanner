@@ -1,6 +1,6 @@
 // Today (home tab): greeting, day progress with Mochi, up to 5 open tasks, Done today.
 import { router } from 'expo-router';
-import { Bell, Check, Plus, Star } from 'lucide-react-native';
+import { Bell, Check, Plus, Star } from '@/components/icons';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import Animated, { FadeIn, FadeOutRight, LinearTransition, useReducedMotion } from 'react-native-reanimated';

@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { useEffect, useId, useState } from 'react';
 import { PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeInsets } from '@/lib/safeArea';
 import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 
 import { MochiAvatar } from '@/components/MochiAvatar';
@@ -70,7 +70,7 @@ function finish() {
 }
 
 export default function WelcomeGuide() {
-  const insets = useSafeAreaInsets();
+  const insets = useSafeInsets();
   const name = useStore(selectName);
   const list = cards(name);
   const [index, setIndex] = useState(0);

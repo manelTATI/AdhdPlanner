@@ -1,7 +1,7 @@
 // Mochi's nudges: soft reminders, never bossy, always with "Later". Opens from the side menu and
 // the bell on Today. Lives with the tabs (hidden from the tab bar) so the mini player stays visible.
 import { router, useFocusEffect } from 'expo-router';
-import { ChevronLeft } from 'lucide-react-native';
+import { ChevronLeft } from '@/components/icons';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';

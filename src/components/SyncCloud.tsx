@@ -1,7 +1,7 @@
 // The tiny cloud in the Me header: green when synced, muted when offline (still saved on this device),
 // gently spinning while syncing. Tap it for the details and to log in or out. Never a scary error.
 import { router } from 'expo-router';
-import { Cloud } from 'lucide-react-native';
+import { Cloud } from '@/components/icons';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';

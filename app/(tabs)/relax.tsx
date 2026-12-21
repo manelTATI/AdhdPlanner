@@ -1,6 +1,6 @@
 // Relax: a guided breathing bubble, gentle yoga, and "How do you feel now?".
 import { router } from 'expo-router';
-import { Play } from 'lucide-react-native';
+import { Play } from '@/components/icons';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 

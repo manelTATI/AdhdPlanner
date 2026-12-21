@@ -1,7 +1,7 @@
 // The lofi mini player: floats on every tab, 10 px above the tab bar, 20 px from the sides.
 // A spinning record, the track name with tiny equaliser bars (tap them to see all sounds), "next" and play/pause,
 // and a thin yellow line along the bottom that shows how far the track has played.
-import { Pause, Play, SkipForward } from 'lucide-react-native';
+import { Pause, Play, SkipForward } from '@/components/icons';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
@@ -14,7 +14,7 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeInsets } from '@/lib/safeArea';
 import Svg, { Circle } from 'react-native-svg';
 
 import { SoundList } from '@/components/SoundList';
@@ -28,7 +28,7 @@ export const PLAYER_HEIGHT = 60;
 export const TAB_SCROLL_BOTTOM = 110 + PLAYER_HEIGHT + 12;
 
 export function MiniPlayer() {
-  const insets = useSafeAreaInsets();
+  const insets = useSafeInsets();
   const playing = usePlayer((s) => s.playing);
   const progress = usePlayer((s) => s.progress);
   const failed = usePlayer((s) => s.error != null);

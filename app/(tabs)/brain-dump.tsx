@@ -1,6 +1,6 @@
 // Brain dump: talk it out with Mochi, or see the plain list of everything you dropped in.
 import { router } from 'expo-router';
-import { ArrowUp } from 'lucide-react-native';
+import { ArrowUp } from '@/components/icons';
 import { useEffect, useRef, useState } from 'react';
 import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
 import Animated, {
@@ -15,7 +15,7 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeInsets } from '@/lib/safeArea';
 
 import { PLAYER_HEIGHT } from '@/components/MiniPlayer';
 import { MochiAvatar } from '@/components/MochiAvatar';
@@ -31,7 +31,7 @@ import { colors, font, radius, space } from '@/theme';
 const DARK = colors.bg; // dark text on yellow
 
 export default function BrainDumpScreen() {
-  const insets = useSafeAreaInsets();
+  const insets = useSafeInsets();
   const [view, setView] = useState<'talk' | 'thoughts'>('talk');
   const count = useStore((s) => s.thoughts.length);
   const typing = useChatUi((s) => s.typing);

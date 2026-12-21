@@ -1,11 +1,11 @@
 // Add task (full screen, slides up): emoji + title, type chips, small steps, Today or Someday.
 // Can be opened with ?text=...&thoughtId=... from Brain dump ("Make it a task").
 import { router, useLocalSearchParams } from 'expo-router';
-import { Check, Plus, RotateCcw, Sparkles, X } from 'lucide-react-native';
+import { Check, Plus, RotateCcw, Sparkles, X } from '@/components/icons';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeInsets } from '@/lib/safeArea';
 
 import { MovingBackground } from '@/components/MovingBackground';
 import { Chip, PrimaryButton, Sheet } from '@/components/ui';
@@ -25,7 +25,7 @@ type DraftStep = { id: number; title: string; done: boolean; fromMochi?: boolean
 const leave = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
 export default function AddTaskScreen() {
-  const insets = useSafeAreaInsets();
+  const insets = useSafeInsets();
   const params = useLocalSearchParams<{ text?: string; thoughtId?: string }>();
   const addTask = useStore((s) => s.addTask);
   const linkThought = useStore((s) => s.linkThought);

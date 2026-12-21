@@ -1,6 +1,6 @@
 // "My distracting apps" on Focus: choose your own list, then two short guides: limit them with the phone itself,
 // or let Mochi's /pause page open each time (iPhone Shortcuts).
-import { ChevronLeft, ChevronRight, PhoneOff } from 'lucide-react-native';
+import { ChevronLeft, ChevronRight, PhoneOff } from '@/components/icons';
 import { useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 

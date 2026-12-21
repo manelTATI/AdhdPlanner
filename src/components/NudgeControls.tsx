@@ -1,5 +1,5 @@
 // Nudge settings used on both the Nudges screen and Settings: how often, and quiet hours.
-import { Minus, Plus } from 'lucide-react-native';
+import { Minus, Plus } from '@/components/icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Chip } from '@/components/ui';
