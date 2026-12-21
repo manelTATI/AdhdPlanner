@@ -31,6 +31,7 @@ export function MiniPlayer() {
   const insets = useSafeAreaInsets();
   const playing = usePlayer((s) => s.playing);
   const progress = usePlayer((s) => s.progress);
+  const failed = usePlayer((s) => s.error != null);
   const track = usePlayer((s) => trackById(s.trackId));
   const { toggle, next } = usePlayer.getState();
   const [listOpen, setListOpen] = useState(false);
@@ -52,7 +53,7 @@ export function MiniPlayer() {
             <View style={styles.subRow}>
               <Equaliser playing={playing} />
               <Text style={styles.sub} numberOfLines={1}>
-                {KIND_LABEL[track.kind]} · {playing ? 'playing' : 'tap to choose'}
+                {KIND_LABEL[track.kind]} · {playing ? 'playing' : failed ? "couldn't play" : 'tap to choose'}
               </Text>
             </View>
           </View>

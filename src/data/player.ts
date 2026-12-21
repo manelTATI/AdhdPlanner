@@ -16,6 +16,8 @@ type PlayerState = {
   playing: boolean;
   /** Not saved: how far the track has played, 0..1. */
   progress: number;
+  /** Not saved: why the phone refused to play, if it did. */
+  error: string | null;
 
   play: () => void;
   pause: () => void;
@@ -34,8 +36,9 @@ let loadedId: string | null = null;
 let wantPlay = false;
 
 function onStatus(status: AudioStatus) {
-  if (status.playing || status.isLoaded) wantPlay = false;
+  if (status.playing || status.isLoaded || status.error) wantPlay = false;
   usePlayer.setState({
+    error: status.playing ? null : (status.error ?? usePlayer.getState().error),
     playing: status.playing || wantPlay,
     progress: status.duration > 0 ? Math.min(1, status.currentTime / status.duration) : 0,
   });
@@ -73,14 +76,20 @@ export const usePlayer = create<PlayerState>()(
       volume: 0.7,
       playing: false,
       progress: 0,
+      error: null,
 
       play: () => {
         const track = trackById(get().trackId);
-        const p = load(track);
-        wantPlay = true;
-        p.play();
-        showOnLockScreen(p, track);
-        set({ playing: true });
+        try {
+          const p = load(track);
+          wantPlay = true;
+          p.play();
+          showOnLockScreen(p, track);
+          set({ playing: true, error: null });
+        } catch (e) {
+          wantPlay = false;
+          set({ playing: false, error: e instanceof Error ? e.message : String(e) });
+        }
       },
       pause: () => {
         wantPlay = false;

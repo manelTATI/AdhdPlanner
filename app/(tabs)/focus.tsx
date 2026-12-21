@@ -30,6 +30,7 @@ export default function FocusScreen() {
   const [pickerOpen, setPickerOpen] = useState(false);
   // The chips show and control the mini player: Off pauses it.
   const sound = usePlayer((s) => (s.playing ? trackById(s.trackId).kind : 'off'));
+  const soundError = usePlayer((s) => s.error);
   const pickSound = (s: TrackKind | 'off') => (s === 'off' ? usePlayer.getState().pause() : usePlayer.getState().playKind(s));
   const apps = useDistractions((s) => s.apps);
 
@@ -172,6 +173,7 @@ export default function FocusScreen() {
             <Chip key={s} label={s === 'off' ? 'Off' : KIND_LABEL[s]} selected={sound === s} onPress={() => pickSound(s)} style={styles.chip} />
           ))}
         </View>
+        {soundError != null && <Text style={styles.soundError}>The phone didn&apos;t play the sound. It said: {soundError}</Text>}
       </View>
 
       <DistractingApps />
@@ -242,6 +244,7 @@ const styles = StyleSheet.create({
   sideButton: { flex: 1, paddingHorizontal: 8 },
   group: { gap: 10 },
   label: { fontFamily: font[700], fontSize: 14, color: colors.textMuted },
+  soundError: { fontFamily: font[600], fontSize: 13, lineHeight: 18, color: colors.textSoft },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { flexGrow: 1, flexBasis: '30%', paddingHorizontal: 4 },
   breakCard: {
