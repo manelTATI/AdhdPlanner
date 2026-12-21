@@ -3,10 +3,10 @@
 import type { AudioSource } from 'expo-audio';
 
 /** Which Focus chip plays this track. ('rain' is all nature sounds.) */
-export type TrackKind = 'mozart' | 'rain' | 'piano' | 'lofi' | 'noise';
+export type TrackKind = 'mozart' | 'rain' | 'piano' | 'lofi' | 'jazz' | 'noise';
 /** The order in the sound list. */
-export const KINDS: TrackKind[] = ['mozart', 'piano', 'lofi', 'rain', 'noise'];
-export const KIND_LABEL: Record<TrackKind, string> = { mozart: 'Mozart', piano: 'Piano', lofi: 'Lofi', rain: 'Nature', noise: 'Noise' };
+export const KINDS: TrackKind[] = ['mozart', 'piano', 'lofi', 'jazz', 'rain', 'noise'];
+export const KIND_LABEL: Record<TrackKind, string> = { mozart: 'Mozart', piano: 'Piano', lofi: 'Lofi', jazz: 'Jazz', rain: 'Nature', noise: 'Noise' };
 
 export type Track = { id: string; title: string; kind: TrackKind; file: AudioSource };
 
@@ -21,6 +21,9 @@ export const TRACKS: Track[] = [
   { id: 'night-study', title: 'Night study', kind: 'lofi', file: require('../../assets/sounds/night-study.m4a') },
   { id: 'warm-tea', title: 'Warm tea', kind: 'lofi', file: require('../../assets/sounds/warm-tea.m4a') },
   { id: 'cat-nap', title: 'Cat nap', kind: 'lofi', file: require('../../assets/sounds/cat-nap.m4a') },
+  // Fast swing, for when you need energy.
+  { id: 'quick-steps', title: 'Quick steps', kind: 'jazz', file: require('../../assets/sounds/quick-steps.m4a') },
+  { id: 'busy-bee', title: 'Busy bee', kind: 'jazz', file: require('../../assets/sounds/busy-bee.m4a') },
   // Real performances, given to the public domain by Musopen (see assets/sounds/README.md).
   { id: 'figaro', title: 'Figaro overture', kind: 'mozart', file: require('../../assets/sounds/figaro-overture.m4a') },
   { id: 'magic-flute', title: 'Magic Flute', kind: 'mozart', file: require('../../assets/sounds/magic-flute-overture.m4a') },

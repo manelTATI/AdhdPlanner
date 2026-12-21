@@ -1,5 +1,5 @@
-# Composes the piano and lofi tracks from scratch (no samples, no borrowed melodies).
-# Usage: python scripts/make_music.py <out_dir> [track numbers 0..5]   -> one .wav per track (convert to .m4a, see assets/sounds/README.md)
+# Composes the piano, lofi and jazz tracks from scratch (no samples, no borrowed melodies).
+# Usage: python scripts/make_music.py <out_dir> [track numbers 0..7]   -> one .wav per track (convert to .m4a, see assets/sounds/README.md)
 import sys
 from functools import lru_cache
 from multiprocessing import Pool
@@ -80,6 +80,43 @@ def drum(kind, rng):
         return (hiss * 0.55 + 0.35 * np.sin(2 * np.pi * 185 * t) * np.exp(-t * 26)) * np.minimum(1, t / 0.002)
     t = np.arange(int(SR * 0.09)) / SR
     return filt(rng.standard_normal(len(t)), [5500, 11000], "band") * np.exp(-t * 60) * 0.35
+
+
+@lru_cache(maxsize=None)
+def vibes(m, vel):
+    """Vibraphone: a bar with its 4x overtone, a soft mallet click and the motor's slow tremolo."""
+    v, f = vel / 10, hz(m)
+    n = int(SR * 3.0)
+    t = np.arange(n) / SR
+    x = np.sin(2 * np.pi * f * t) + 0.25 * np.exp(-t * 6) * np.sin(2 * np.pi * f * 3.98 * t)
+    x += 0.06 * np.exp(-t * 40) * np.sin(2 * np.pi * min(f * 10, 9000) * t)
+    out = x * np.exp(-t * 1.1) * (1 + 0.22 * np.sin(2 * np.pi * 5.5 * t)) * (0.3 + 0.7 * v) * 0.55
+    a = int(SR * 0.002)
+    out[:a] *= np.linspace(0, 1, a)
+    out[-2000:] *= np.linspace(1, 0, 2000)
+    return out
+
+
+@lru_cache(maxsize=None)
+def upright(m, dur):
+    """Plucked double bass: round, with a little finger thump, dying away quickly."""
+    n = int(SR * dur)
+    t = np.arange(n) / SR
+    f = hz(m)
+    x = np.sin(2 * np.pi * f * t) + 0.45 * np.sin(4 * np.pi * f * t) * np.exp(-t * 7) + 0.18 * np.sin(6 * np.pi * f * t) * np.exp(-t * 12)
+    env = np.minimum(1, t / 0.004) * np.exp(-t * 3.2) * np.minimum(1, (dur - t) / 0.03)
+    thump = filt(np.random.default_rng(m).standard_normal(n), 300, "low") * np.exp(-t * 70) * 0.5
+    return np.tanh((x * env + thump) * 1.4) * 0.5
+
+
+def cymbal(kind, rng):
+    if kind == "ride":
+        t = np.arange(int(SR * 0.9)) / SR
+        ping = sum(np.sin(2 * np.pi * f * t + rng.uniform(0, 6)) for f in (3120, 4370, 5230, 6810)) * 0.08
+        wash = filt(rng.standard_normal(len(t)), [4000, 12000], "band") * 0.5
+        return (ping * np.exp(-t * 9) + wash * np.exp(-t * 4.5)) * np.minimum(1, t / 0.001) * 0.38
+    t = np.arange(int(SR * 0.07)) / SR  # hi-hat closed with the foot
+    return filt(rng.standard_normal(len(t)), [3000, 9000], "band") * np.exp(-t * 70) * 0.35
 
 
 # ---- Mixing --------------------------------------------------------------------------
@@ -267,7 +304,85 @@ def lofi_piece(name, bpm, chords, scale, keys, rhythms, kicks, seed, start, swin
     return name, finish(filt(x, 10000, "low", 1), 1.0, 3.5)
 
 
-# ---- The six tracks ------------------------------------------------------------------
+def walk(chords, b, rng):
+    """Four bass notes a bar: the root, two chord or scale notes, then a half step into the next root."""
+    root = chords[b][0]
+    nxt = chords[(b + 1) % len(chords)][0]
+    third = min((c - root) % 12 for c in chords[b][1:] if (c - root) % 12 in (3, 4)) if any((c - root) % 12 in (3, 4) for c in chords[b][1:]) else 4
+    up = rng.random() < 0.5
+    two = root + (2 if up else 7)
+    three = root + (third if up else 5)
+    four = nxt + (1 if rng.random() < 0.5 else -1)
+    notes = [root, two, three, four]
+    return [n + 12 * (n < 31) - 12 * (n > 52) for n in notes]
+
+
+def jazz_piece(name, bpm, chords, scale, lead, comp, head_r, solo_r, form, seed, start, swing=0.62):
+    """Fast swing: walking bass, ride cymbal, short comping chords and a bebop-ish tune.
+    form: a list of 'head' / 'solo', one per time through the chords."""
+    rng = np.random.default_rng(seed)
+    q = 60 / bpm
+    n = len(chords)
+    seq = [(sec, i) for sec in form for i in range(n)]
+    total = (len(seq) + 1) * 4 * q + 5
+    keys, low, kit = Mix(total), Mix(total), Mix(total)
+    head = melody(chords, scale, 67, 86, head_r, np.random.default_rng(seed), start)
+    solos = [melody(chords, scale, 65, 89, solo_r, np.random.default_rng(seed + 100 + k), start + (k % 2) * 3) for k in range(form.count("solo"))]
+    play_lead = {"vibes": vibes, "piano": lambda m, v: piano(m, min(10, v + 2)) * 1.8}[lead]
+    play_comp = {"rhodes": rhodes, "piano": lambda m, v: piano(m, v) * 1.7}[comp]
+    comps = [(0,), (1.5,), (0, 2.5), (1.5, 3.5), (0.5, 2), (2.5,), (0, 1.5, 3)]
+
+    def when(b, beat):
+        frac = beat % 1
+        return 0.3 + (b * 4 + beat - frac + (swing if abs(frac - 0.5) < 1e-6 else frac)) * q
+
+    solo_no = -1
+    for b, (sec, i) in enumerate(seq):
+        if i == 0 and sec == "solo":
+            solo_no += 1
+        ch = chords[i]
+        intro = b < 2
+        # bass walks
+        if not intro:
+            for beat, m in enumerate(walk(chords, i, rng)):
+                low.add(upright(m, q * 1.05), when(b, beat) + rng.normal(0, 0.003), 0.95 * (1.08 if beat == 0 else 1))
+        # drums: ride "ding, ding-a ding, ding-a", foot hat on 2 and 4, soft snare chatter in the solos
+        for beat in (0, 1, 1.5, 2, 3, 3.5):
+            g = 0.55 if beat % 1 else (0.8 if beat in (1, 3) else 0.7)
+            kit.add(cymbal("ride", rng), when(b, beat) + rng.normal(0, 0.003), g * rng.uniform(0.85, 1.05), pan=0.35)
+        if not intro:
+            for beat in (1, 3):
+                kit.add(cymbal("hat", rng), when(b, beat), 0.6, pan=-0.2)
+            for beat in range(4):
+                kit.add(drum("kick", rng), when(b, beat), 0.10)
+            if sec == "solo" and rng.random() < 0.55:
+                kit.add(drum("snare", rng), when(b, rng.choice([1.5, 2.5, 3.5])), 0.16 * rng.uniform(0.7, 1.2), pan=0.05)
+            if i == n - 1:  # a little fill into the next chorus
+                kit.add(drum("snare", rng), when(b, 3.5), 0.32, pan=0.05)
+        # comping: short stabs, pushed off the beat
+        for beat in comps[int(rng.integers(len(comps)))]:
+            for j, m in enumerate(ch[1:]):
+                at = when(b, beat) + j * 0.006 + rng.normal(0, 0.004)
+                keys.add(play_comp(m, int(rng.integers(3, 5))), at, 0.36, pan=-0.25 + j * 0.06, hold=q * 0.55, release=0.12)
+        # the tune
+        if intro:
+            continue
+        bars = head if sec == "head" else solos[solo_no]
+        for beat, length, m in bars[i]:
+            at = when(b, beat) + rng.normal(0.006, 0.005)
+            vel = int(np.clip(5 + (1 if beat % 1 == 0 else 0) + rng.normal(0, 0.7), 3, 9))
+            keys.add(play_lead(m, vel), at, 0.55, pan=0.15, hold=max(0.12, length * q * 0.92), release=0.12)
+    # ending: one held chord and a cymbal
+    end = len(seq)
+    for j, m in enumerate(chords[0][1:]):
+        keys.add(play_comp(m, 5), when(end, 0) + j * 0.02, 0.45, pan=-0.25 + j * 0.06, hold=3.0, release=1.0)
+    low.add(upright(chords[0][0], 2.5), when(end, 0), 1.0)
+    kit.add(cymbal("ride", rng), when(end, 0), 1.0, pan=0.35)
+    x = reverb(filt(keys.x, 7000, "low"), 1.4, 0.22, seed, 3500) + low.x * 0.42 + reverb(kit.x, 0.6, 0.12, seed + 1)
+    return name, finish(filt(x, 12000, "low", 1), 0.05, 2.5)
+
+
+# ---- The tracks ------------------------------------------------------------------
 
 CMAJ, FMAJ, AMIN = {0, 2, 4, 7, 9}, {5, 7, 9, 0, 2}, {9, 0, 2, 4, 7}
 ABMAJ, DMAJ, GMAJ = {8, 10, 0, 3, 5}, {2, 4, 6, 9, 11}, {7, 9, 11, 2, 4}
@@ -292,6 +407,23 @@ NAP = [(43, 54, 59, 62, 66), (40, 55, 59, 62, 66), (36, 55, 59, 62, 64), (38, 54
 NAP_B = [(36, 52, 55, 59, 62), (35, 50, 54, 57, 62), (33, 52, 55, 60, 64), (38, 52, 57, 60, 64)]
 
 
+# Jazz: every chord is (bass note, then the comping notes)
+QUICK = [(43, 53, 57, 58, 62), (36, 52, 55, 58, 62), (41, 52, 57, 60, 64), (38, 53, 57, 60, 64),
+         (43, 53, 57, 58, 62), (36, 52, 55, 58, 62), (45, 55, 59, 60, 64), (38, 54, 57, 60, 64),
+         (43, 53, 57, 58, 62), (36, 52, 55, 58, 62), (41, 52, 57, 60, 64), (46, 56, 58, 62, 65),
+         (45, 55, 59, 60, 64), (38, 54, 57, 60, 64), (43, 53, 57, 58, 62), (36, 52, 55, 58, 64)]
+BEE = [(36, 51, 55, 58, 62), (41, 51, 56, 60, 63), (36, 51, 55, 58, 62), (36, 51, 55, 58, 61),
+       (41, 51, 56, 60, 63), (41, 51, 56, 60, 63), (36, 51, 55, 58, 62), (45, 51, 54, 57, 60),
+       (44, 54, 58, 60, 63), (43, 53, 56, 59, 63), (36, 51, 55, 58, 62), (43, 53, 56, 59, 62)]
+F_MAJ7, C_MIN = {5, 7, 9, 10, 0, 2, 4}, {0, 2, 3, 5, 7, 8, 10}
+BOP_HEAD = [[(0, 0.5), (0.5, 0.5), (1, 0.5), (1.5, 0.5), (2, 1), (3.5, 0.5)], [(0, 1.5), (1.5, 0.5), (2.5, 1.5)],
+            [(0.5, 0.5), (1, 0.5), (1.5, 0.5), (2, 0.5), (2.5, 1)], [(0, 1), (1.5, 0.5), (2, 2)]]
+BOP_SOLO = [[(0, 0.5), (0.5, 0.5), (1, 0.5), (1.5, 0.5), (2, 0.5), (2.5, 0.5), (3, 0.5), (3.5, 0.5)],
+            [(0.5, 0.5), (1, 0.5), (1.5, 0.5), (2, 0.5), (2.5, 0.5), (3, 1)],
+            [(0, 0.5), (0.5, 0.5), (1, 1), (2, 0.5), (2.5, 0.5), (3, 0.5), (3.5, 0.5)],
+            [(0, 0.5), (0.5, 0.5), (1, 0.5), (1.5, 0.5), (2.5, 1.5)]]
+
+
 def build(i):
     if i == 0:
         c = MORNING_A + MORNING_B + MORNING_A + MORNING_B + [MORNING_A[0]]
@@ -307,7 +439,11 @@ def build(i):
         return lofi_piece("night-study", 74, form(NIGHT, NIGHT_B), ABMAJ, "rhodes", LAZY, [(0, 2.5), (0, 1.5, 2.5)], 41, 75)
     if i == 4:
         return lofi_piece("warm-tea", 80, form(TEA, TEA_B), DMAJ, "rhodes", LAZY, [(0, 2), (0, 0.5, 2.5)], 58, 76, swing=0.6)
-    return lofi_piece("cat-nap", 70, form(NAP, NAP_B), GMAJ, "piano", LAZY, [(0, 2.5), (0, 2)], 64, 74, swing=0.6)
+    if i == 5:
+        return lofi_piece("cat-nap", 70, form(NAP, NAP_B), GMAJ, "piano", LAZY, [(0, 2.5), (0, 2)], 64, 74, swing=0.6)
+    if i == 6:
+        return jazz_piece("quick-steps", 184, QUICK, F_MAJ7, "vibes", "piano", BOP_HEAD, BOP_SOLO, ["head", "head", "solo", "solo", "head", "head"], 71, 77)
+    return jazz_piece("busy-bee", 200, BEE, C_MIN, "piano", "rhodes", BOP_HEAD, BOP_SOLO, ["head", "head", "solo", "solo", "solo", "head", "head", "head", "head"][:8], 83, 75)
 
 
 def save(i):
@@ -322,7 +458,7 @@ def save(i):
 
 
 if __name__ == "__main__":
-    which = [int(a) for a in sys.argv[2:]] or range(6)
+    which = [int(a) for a in sys.argv[2:]] or range(8)
     with Pool(6) as pool:
         for line in pool.imap(save, which):
             print(line)

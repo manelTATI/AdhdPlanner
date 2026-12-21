@@ -6,6 +6,7 @@ so it is our own work and free to use. It is released under CC0.
 - Made with `scripts/make_sounds.py`: `rain.wav`, `forest.wav`, `brown-noise.wav`
 - Piano, made with `scripts/make_music.py`: `morning-light.m4a`, `sleepy-snow.m4a`, `rainy-window.m4a`
 - Lofi, made with `scripts/make_music.py`: `night-study.m4a`, `warm-tea.m4a`, `cat-nap.m4a`
+- Fast jazz (swing), made with `scripts/make_music.py`: `quick-steps.m4a`, `busy-bee.m4a`
 
 ## Mozart
 
@@ -19,7 +20,7 @@ https://archive.org/details/MusopenCollectionAsFlac (Public Domain Mark 1.0). Th
 
 ## Change the music
 
-To change the piano and lofi: edit `scripts/make_music.py`, run `python scripts/make_music.py <folder>`, then turn the
+To change the piano, lofi and jazz: edit `scripts/make_music.py`, run `python scripts/make_music.py <folder>`, then turn the
 wav files into small m4a files with `powershell -File scripts/to_m4a.ps1 <folder> assets/sounds` (Windows) and
 `python scripts/faststart.py assets/sounds`, so they start quickly on phones.
 

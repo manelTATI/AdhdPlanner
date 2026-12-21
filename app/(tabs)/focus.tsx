@@ -246,7 +246,7 @@ const styles = StyleSheet.create({
   label: { fontFamily: font[700], fontSize: 14, color: colors.textMuted },
   soundError: { fontFamily: font[600], fontSize: 13, lineHeight: 18, color: colors.textSoft },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { flexGrow: 1, flexBasis: '30%', paddingHorizontal: 4 },
+  chip: { flexGrow: 1, flexBasis: '22%', paddingHorizontal: 4 },
   breakCard: {
     alignItems: 'center',
     gap: 12,
