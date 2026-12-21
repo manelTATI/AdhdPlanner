@@ -13,10 +13,12 @@ import { startNudges } from '@/data/nudgeScheduler';
 import { useStore, useStoreHydrated } from '@/data/store';
 import { startSync, stopSync } from '@/data/sync';
 import { createSessionFromUrl } from '@/lib/authLinks';
+import { startLeaveReminder } from '@/lib/leaveReminder';
 import { colors, PHONE_WIDTH } from '@/theme';
 
 startAuth();
 void startNudges(); // plans Mochi's nudges once the saved data has loaded; never asks for permission
+startLeaveReminder(); // "Remind me if I leave" (web only); does nothing until it is turned on
 
 /** Sync runs while someone is logged in (after the saved data has loaded). */
 function useSyncFollowsLogin(storeReady: boolean) {

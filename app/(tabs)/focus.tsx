@@ -7,6 +7,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { TAB_SCROLL_BOTTOM } from '@/components/MiniPlayer';
 import { DistractingApps } from '@/components/DistractingApps';
 import { FocusTimer } from '@/components/FocusTimer';
+import { LeaveReminder } from '@/components/LeaveReminder';
 import { MochiAvatar } from '@/components/MochiAvatar';
 import { Chip, PrimaryButton, Screen, SecondaryButton, Sheet } from '@/components/ui';
 import { listApps, useDistractions } from '@/data/distractions';
@@ -174,6 +175,7 @@ export default function FocusScreen() {
       </View>
 
       <DistractingApps />
+      <LeaveReminder />
 
       <Sheet visible={pickerOpen} onClose={() => setPickerOpen(false)}>
         <TaskPicker

@@ -9,6 +9,9 @@ export const MAX_APP_NAME = 24;
 
 type Distractions = {
   apps: string[];
+  /** "Remind me if I leave": a notification when you leave the app during focus. */
+  leaveReminder: boolean;
+  setLeaveReminder: (on: boolean) => void;
   add: (name: string) => void;
   remove: (name: string) => void;
   clear: () => void;
@@ -20,6 +23,8 @@ export const useDistractions = create<Distractions>()(
   persist(
     (set) => ({
       apps: [],
+      leaveReminder: false,
+      setLeaveReminder: (leaveReminder) => set({ leaveReminder }),
       add: (raw) => {
         const typed = raw.trim().slice(0, MAX_APP_NAME);
         if (!typed) return;
@@ -27,9 +32,9 @@ export const useDistractions = create<Distractions>()(
         set((s) => (s.apps.some((a) => same(a, name)) ? s : { apps: [...s.apps, name] }));
       },
       remove: (name) => set((s) => ({ apps: s.apps.filter((a) => a !== name) })),
-      clear: () => set({ apps: [] }),
+      clear: () => set({ apps: [], leaveReminder: false }),
     }),
-    { name: 'adhd-planner/distractions', storage: createJSONStorage(() => AsyncStorage), partialize: ({ apps }) => ({ apps }) },
+    { name: 'adhd-planner/distractions', storage: createJSONStorage(() => AsyncStorage), partialize: ({ apps, leaveReminder }) => ({ apps, leaveReminder }) },
   ),
 );
 
