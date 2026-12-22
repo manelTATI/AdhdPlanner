@@ -8,16 +8,19 @@ import { TAB_SCROLL_BOTTOM } from '@/components/MiniPlayer';
 import { DistractingApps } from '@/components/DistractingApps';
 import { FocusTimer } from '@/components/FocusTimer';
 import { LeaveReminder } from '@/components/LeaveReminder';
-import { MochiAvatar } from '@/components/MochiAvatar';
 import { Chip, PrimaryButton, Screen, SecondaryButton, Sheet } from '@/components/ui';
 import { listApps, useDistractions } from '@/data/distractions';
 import { usePlayer } from '@/data/player';
 import { KIND_LABEL, KINDS, trackById, type TrackKind } from '@/data/tracks';
-import { focusDuration, formatClock, plantGrowth, useFocus, useNow } from '@/data/focus';
+import { BREAKS, focusDuration, formatClock, MIN, plantGrowth, useFocus, useNow, type BreakMinutes, type FocusKind } from '@/data/focus';
 import { selectOpenToday, useStore } from '@/data/store';
 import { colors, font, radius } from '@/theme';
 
 const SOUNDS: (TrackKind | 'off')[] = [...KINDS, 'off'];
+
+const FOCUS_KINDS: FocusKind[] = [25, 2];
+/** What the Start button will start. */
+type Pick = { type: 'focus'; min: FocusKind } | { type: 'break'; min: BreakMinutes };
 
 /** At the start of a round, Mochi says your distracting apps can wait. */
 const REMINDER_MS = 8000;
@@ -27,11 +30,18 @@ export default function FocusScreen() {
   const f = useFocus();
   const task = useStore((s) => s.tasks.find((t) => t.id === f.taskId && !t.doneAt));
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [pick, setPick] = useState<Pick>({ type: 'focus', min: 25 });
   // The chips show and control the mini player: Off pauses it.
   const sound = usePlayer((s) => (s.playing ? trackById(s.trackId).kind : 'off'));
   const soundError = usePlayer((s) => s.error);
   const pickSound = (s: TrackKind | 'off') => (s === 'off' ? usePlayer.getState().pause() : usePlayer.getState().playKind(s));
   const apps = useDistractions((s) => s.apps);
+
+  // After a break, the next thing is a focus round again.
+  const endBreak = () => {
+    setPick({ type: 'focus', min: 25 });
+    f.backToIdle();
+  };
 
   // A kind word for 3 seconds after stopping early.
   const [stopNote, setStopNote] = useState<string | null>(null);
@@ -57,7 +67,7 @@ export default function FocusScreen() {
 
   const ticking = f.mode === 'running' || f.mode === 'break';
   const now = useNow(ticking);
-  const duration = focusDuration(f.kind);
+  const duration = f.mode === 'idle' ? pick.min * MIN : f.mode === 'break' ? f.breakMin * MIN : focusDuration(f.kind);
   const remaining =
     f.mode === 'running' && f.endsAt != null
       ? Math.max(0, f.endsAt - now)
@@ -78,14 +88,18 @@ export default function FocusScreen() {
       <Screen scroll contentStyle={styles.content}>
         <Text style={styles.title}>Focus</Text>
         <View style={styles.breakCard}>
-          <MochiAvatar size={64} />
-          <Text style={styles.breakTitle}>{breakOver ? 'Break is over 🌿' : 'Take 5. You earned it 🌿'}</Text>
+          <FocusTimer
+            progress={(duration - remaining) / duration}
+            growth={f.growth}
+            time={formatClock(remaining)}
+            timeLabel={`${Math.ceil(remaining / MIN)} minutes of break left`}
+          />
+          <Text style={styles.breakTitle}>{breakOver ? 'Break is over 🌿' : `Take ${f.breakMin}. You earned it 🌿`}</Text>
           <Text style={styles.breakText}>
             {breakOver ? 'Ready when you are. No rush.' : 'Stretch, sip some water, look out of the window.'}
           </Text>
-          {!breakOver && <Text style={styles.breakClock}>{formatClock(remaining)}</Text>}
         </View>
-        <PrimaryButton title={breakOver ? 'Back to focus' : 'Skip break'} onPress={f.backToIdle} />
+        <PrimaryButton title={breakOver ? 'Back to focus' : 'End break'} onPress={endBreak} />
       </Screen>
     );
   }
@@ -113,7 +127,9 @@ export default function FocusScreen() {
         : f.kind === 2
           ? 'Just start. You can stop after 2 minutes.'
           : 'Your plant is growing. Stay with it.'
-      : 'Stopping early is okay. Your plant keeps what it grew.';
+      : f.mode === 'idle' && pick.type === 'break'
+        ? 'Rest is part of the work. A soft bell tells you when it ends.'
+        : 'Stopping early is okay. Your plant keeps what it grew.';
 
   return (
     <Screen scroll contentStyle={styles.content}>
@@ -136,6 +152,23 @@ export default function FocusScreen() {
         {!active && <Text style={styles.change}>Change</Text>}
       </Pressable>
 
+      {!active && (
+        <View style={styles.group} accessibilityRole="radiogroup">
+          <View style={styles.pickLine}>
+            <Text style={[styles.label, styles.pickLabel]}>Focus</Text>
+            {FOCUS_KINDS.map((min) => (
+              <Chip key={min} label={`${min} min`} selected={pick.type === 'focus' && pick.min === min} onPress={() => setPick({ type: 'focus', min })} style={styles.pickChip} />
+            ))}
+          </View>
+          <View style={styles.pickLine}>
+            <Text style={[styles.label, styles.pickLabel]}>Break</Text>
+            {BREAKS.map((min) => (
+              <Chip key={min} label={`${min} min`} selected={pick.type === 'break' && pick.min === min} onPress={() => setPick({ type: 'break', min })} style={styles.pickChip} />
+            ))}
+          </View>
+        </View>
+      )}
+
       <FocusTimer
         progress={doneFraction}
         growth={growth}
@@ -148,8 +181,8 @@ export default function FocusScreen() {
 
       <View style={styles.buttons}>
         <PrimaryButton
-          title={f.mode === 'running' ? 'Pause' : f.mode === 'paused' ? 'Keep going' : 'Start 25 min'}
-          onPress={f.mode === 'running' ? f.pause : f.mode === 'paused' ? f.resume : () => f.start(25)}
+          title={f.mode === 'running' ? 'Pause' : f.mode === 'paused' ? 'Keep going' : pick.type === 'break' ? `Start ${pick.min} min break` : `Start ${pick.min} min`}
+          onPress={f.mode === 'running' ? f.pause : f.mode === 'paused' ? f.resume : () => (pick.type === 'break' ? f.startBreak(pick.min) : f.start(pick.min))}
           style={styles.mainButton}
         />
         {active && <SecondaryButton title="Stop early" onPress={stop} style={styles.sideButton} />}
@@ -248,7 +281,9 @@ const styles = StyleSheet.create({
   },
   breakTitle: { fontFamily: font[800], fontSize: 22, color: colors.text, textAlign: 'center' },
   breakText: { fontFamily: font[400], fontSize: 16, color: colors.textSoft, textAlign: 'center' },
-  breakClock: { fontFamily: font[800], fontSize: 40, color: colors.text, fontVariant: ['tabular-nums'] },
+  pickLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  pickLabel: { width: 52 },
+  pickChip: { flex: 1, paddingHorizontal: 4 },
   startedTitle: { fontFamily: font[800], fontSize: 24, color: colors.text, textAlign: 'center' },
   pickTitle: { fontFamily: font[800], fontSize: 18, color: colors.text, textAlign: 'center' },
   pickRow: {

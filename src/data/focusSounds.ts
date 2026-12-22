@@ -1,11 +1,14 @@
 // Watches the Focus timer for the whole app, on any tab: when the time is up it finishes the round
-// and plays a short sound. Another sound plays when the 5-minute break is over.
+// and plays a short sound. Another sound plays when the break is over. On web, the browser tab shows
+// the time left.
 import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
 import { AppState, Platform } from 'react-native';
 
-import { useFocus } from '@/data/focus';
+import { formatClock, useFocus } from '@/data/focus';
 import { useStore } from '@/data/store';
 import { celebrate } from '@/lib/feedback';
+import { setTabTitle } from '@/lib/tabTitle';
+import { startTicker } from '@/lib/ticker';
 
 const FILES = {
   roundDone: require('../../assets/sounds/round-done.m4a'),
@@ -67,6 +70,21 @@ function check() {
   }
 }
 
+function showTime() {
+  const { mode, endsAt, remainingMs } = useFocus.getState();
+  const left = endsAt != null ? Math.max(0, endsAt - Date.now()) : 0;
+  if (mode === 'running') setTabTitle(`🌱 ${formatClock(left)} Focus`);
+  else if (mode === 'paused') setTabTitle(`⏸ ${formatClock(remainingMs ?? 0)} Paused`);
+  else if (mode === 'break') setTabTitle(left > 0 ? `☕ ${formatClock(left)} Break` : '🔔 Break is over');
+  else if (mode === 'started') setTabTitle('🔔 2 minutes done');
+  else setTabTitle(null);
+}
+
+function tick() {
+  check();
+  showTime();
+}
+
 let started = false;
 
 /** Call once when the app starts. */
@@ -75,20 +93,20 @@ export function startFocusSounds() {
   started = true;
   unlockOnFirstTap();
 
-  // Check every second, only while a round or a break is going.
-  let timer: ReturnType<typeof setInterval> | undefined;
+  // Tick every second, only while the timer is in use.
+  let stop: (() => void) | undefined;
   const follow = () => {
-    const { mode } = useFocus.getState();
-    const active = mode === 'running' || mode === 'break';
-    if (active && !timer) timer = setInterval(check, 1000);
-    if (!active && timer) {
-      clearInterval(timer);
-      timer = undefined;
+    const active = useFocus.getState().mode !== 'idle';
+    if (active) stop ??= startTicker(tick);
+    else {
+      stop?.();
+      stop = undefined;
     }
+    showTime();
   };
   useFocus.subscribe(follow);
   follow();
   AppState.addEventListener('change', (state) => {
-    if (state === 'active') check();
+    if (state === 'active') tick();
   });
 }

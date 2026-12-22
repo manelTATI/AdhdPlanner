@@ -2,6 +2,7 @@
 // app is closed, backgrounded or the page reloads.
 //
 // mode: idle → running ⇄ paused → (time up) → break (after 25) or started (after 2) → idle.
+// You can also start a break yourself: idle → break → idle.
 // Every focused minute gives +1 point (see addFocusMinutes in store.ts).
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState, useSyncExternalStore } from 'react';
@@ -11,7 +12,9 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import { useStore } from '@/data/store';
 
 export const MIN = 60_000;
-export const BREAK_MS = 5 * MIN;
+/** Break lengths to choose from, in minutes. */
+export const BREAKS = [5, 10, 15] as const;
+export type BreakMinutes = (typeof BREAKS)[number];
 
 export type FocusKind = 25 | 2;
 export type FocusMode = 'idle' | 'running' | 'paused' | 'started' | 'break';
@@ -24,11 +27,14 @@ type FocusState = {
   endsAt: number | null;
   /** Paused: time still to go. */
   remainingMs: number | null;
+  /** The break length you chose last; also used for the break after a 25-minute round. */
+  breakMin: BreakMinutes;
   /** How grown the plant is (0..1); kept after stopping early. */
   growth: number;
 
   pickTask: (taskId: string | null) => void;
   start: (kind: FocusKind) => void;
+  startBreak: (minutes: BreakMinutes) => void;
   pause: () => void;
   resume: () => void;
   /** Stop before the end: the minutes done still count, the plant keeps what it grew. Returns those minutes. */
@@ -68,10 +74,12 @@ export const useFocus = create<FocusState>()(
         taskId: null,
         endsAt: null,
         remainingMs: null,
+        breakMin: 5,
         growth: 0.3,
 
         pickTask: (taskId) => set({ taskId }),
         start: (kind) => set({ mode: 'running', kind, endsAt: Date.now() + durationOf(kind), remainingMs: null, growth: 0.3 }),
+        startBreak: (minutes) => set({ mode: 'break', breakMin: minutes, endsAt: Date.now() + minutes * MIN, remainingMs: null }),
         pause: () => {
           if (get().mode !== 'running') return;
           set({ mode: 'paused', remainingMs: remaining(), endsAt: null });
@@ -93,7 +101,7 @@ export const useFocus = create<FocusState>()(
           const s = get();
           if (s.mode !== 'running') return;
           award(durationOf(s.kind), s.kind, s.taskId);
-          if (s.kind === 25) set({ mode: 'break', endsAt: Date.now() + BREAK_MS, remainingMs: null, growth: 1 });
+          if (s.kind === 25) set({ mode: 'break', endsAt: Date.now() + s.breakMin * MIN, remainingMs: null, growth: 1 });
           else set({ mode: 'started', endsAt: null, remainingMs: null, growth: 1 });
         },
         keepGoing: () => get().start(25),
@@ -104,7 +112,7 @@ export const useFocus = create<FocusState>()(
       name: 'adhd-planner/focus-v2',
       version: 1,
       storage: createJSONStorage(() => AsyncStorage),
-      partialize: ({ mode, kind, taskId, endsAt, remainingMs, growth }) => ({ mode, kind, taskId, endsAt, remainingMs, growth }),
+      partialize: ({ mode, kind, taskId, endsAt, remainingMs, breakMin, growth }) => ({ mode, kind, taskId, endsAt, remainingMs, breakMin, growth }),
     },
   ),
 );
