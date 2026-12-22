@@ -1,7 +1,7 @@
 // Focus: what you're working on, a visible timer with a growing plant, sound chips (they control
 // the mini player), and your own list of distracting apps. Opens in 2-minute mode from "⏱ 2 min".
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { TAB_SCROLL_BOTTOM } from '@/components/MiniPlayer';
@@ -15,7 +15,6 @@ import { usePlayer } from '@/data/player';
 import { KIND_LABEL, KINDS, trackById, type TrackKind } from '@/data/tracks';
 import { focusDuration, formatClock, plantGrowth, useFocus, useNow } from '@/data/focus';
 import { selectOpenToday, useStore } from '@/data/store';
-import { celebrate } from '@/lib/feedback';
 import { colors, font, radius } from '@/theme';
 
 const SOUNDS: (TrackKind | 'off')[] = [...KINDS, 'off'];
@@ -68,17 +67,7 @@ export default function FocusScreen() {
           ? Math.max(0, f.endsAt - now)
           : duration;
 
-  // The clock reached zero: count the round as a win.
-  const completed = useRef(false);
-  useEffect(() => {
-    if (f.mode === 'running' && remaining === 0 && !completed.current) {
-      completed.current = true;
-      celebrate();
-      f.complete();
-    }
-    if (f.mode !== 'running') completed.current = false;
-  }, [f, remaining]);
-
+  // When the clock reaches zero, focusSounds.ts finishes the round (it works on every tab).
   const active = f.mode === 'running' || f.mode === 'paused';
   const doneFraction = active ? (duration - remaining) / duration : 0;
   const growth = active ? plantGrowth(doneFraction) : f.mode === 'idle' ? f.growth : 1;

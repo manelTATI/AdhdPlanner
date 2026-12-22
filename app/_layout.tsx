@@ -9,6 +9,7 @@ import { Platform, StyleSheet, View } from 'react-native';
 
 import { startAuth, useAuth } from '@/data/auth';
 import { useFocusHydrated } from '@/data/focus';
+import { startFocusSounds } from '@/data/focusSounds';
 import { startNudges } from '@/data/nudgeScheduler';
 import { useStore, useStoreHydrated } from '@/data/store';
 import { startSync, stopSync } from '@/data/sync';
@@ -18,6 +19,7 @@ import { colors, PHONE_WIDTH } from '@/theme';
 
 startAuth();
 void startNudges(); // plans Mochi's nudges once the saved data has loaded; never asks for permission
+startFocusSounds(); // finishes the Focus round when the time is up, with a short sound
 startLeaveReminder(); // "Remind me if I leave" (web only); does nothing until it is turned on
 
 /** Sync runs while someone is logged in (after the saved data has loaded). */
