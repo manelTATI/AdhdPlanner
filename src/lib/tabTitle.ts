@@ -1,14 +1,11 @@
-// Web only: shows the time left in the browser tab, so you can see it while you are on another tab.
+// Web only: the browser tab shows the time left after the app name, so you can see it from another tab.
 import { Platform } from 'react-native';
 
-let normal = '';
-let ours: string | null = null;
+const APP_NAME = 'ADHD Planner';
 
-/** Shows `text` as the tab title; null puts the normal title back. */
-export function setTabTitle(text: string | null) {
+/** "ADHD Planner 23:12", or just "ADHD Planner" when there is no time to show. */
+export function setTabTitle(time: string | null) {
   if (Platform.OS !== 'web' || typeof document === 'undefined') return;
-  if (document.title !== ours) normal = document.title; // the app changed it (new page): remember that one
-  if (text == null && ours == null) return;
-  document.title = text ?? normal;
-  ours = text;
+  const title = time ? `${APP_NAME} ${time}` : APP_NAME;
+  if (document.title !== title) document.title = title;
 }

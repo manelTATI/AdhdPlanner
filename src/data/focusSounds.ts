@@ -4,7 +4,7 @@
 import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
 import { AppState, Platform } from 'react-native';
 
-import { formatClock, useFocus } from '@/data/focus';
+import { formatClock, timeLeft, useClock, useFocus } from '@/data/focus';
 import { useStore } from '@/data/store';
 import { celebrate } from '@/lib/feedback';
 import { setTabTitle } from '@/lib/tabTitle';
@@ -70,14 +70,12 @@ function check() {
   }
 }
 
+/** Moves the clock on and shows the same time in the tab title as on the Focus page. */
 function showTime() {
-  const { mode, endsAt, remainingMs } = useFocus.getState();
-  const left = endsAt != null ? Math.max(0, endsAt - Date.now()) : 0;
-  if (mode === 'running') setTabTitle(`🌱 ${formatClock(left)} Focus`);
-  else if (mode === 'paused') setTabTitle(`⏸ ${formatClock(remainingMs ?? 0)} Paused`);
-  else if (mode === 'break') setTabTitle(left > 0 ? `☕ ${formatClock(left)} Break` : '🔔 Break is over');
-  else if (mode === 'started') setTabTitle('🔔 2 minutes done');
-  else setTabTitle(null);
+  const now = Date.now();
+  useClock.setState({ now });
+  const left = timeLeft(useFocus.getState(), now);
+  setTabTitle(left > 0 ? formatClock(left) : null);
 }
 
 function tick() {
