@@ -5,7 +5,7 @@
 // You can also start a break yourself: idle → break → idle.
 // Every focused minute gives +1 point (see addFocusMinutes in store.ts).
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useSyncExternalStore } from 'react';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
@@ -124,20 +124,13 @@ export function useFocusHydrated() {
   return useSyncExternalStore(useFocus.persist.onFinishHydration, useFocus.persist.hasHydrated);
 }
 
-/** Current time, refreshed every second while `active`. */
-export function useNow(active: boolean) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!active) return;
-    const tick = () => setNow(Date.now());
-    const id = setInterval(tick, 1000);
-    const first = setTimeout(tick, 0); // catch up straight away after starting
-    return () => {
-      clearInterval(id);
-      clearTimeout(first);
-    };
-  }, [active]);
-  return now;
+/** The one clock of the timer (focusSounds.ts moves it every second), so every place shows the same time. */
+export const useClock = create<{ now: number }>()(() => ({ now: Date.now() }));
+
+/** Time left at `now`, from the saved end time. 0 when no timer is going. */
+export function timeLeft({ mode, endsAt, remainingMs }: Pick<FocusState, 'mode' | 'endsAt' | 'remainingMs'>, now: number) {
+  if (mode === 'paused') return remainingMs ?? 0;
+  return endsAt != null ? Math.max(0, endsAt - now) : 0;
 }
 
 export function formatClock(ms: number) {

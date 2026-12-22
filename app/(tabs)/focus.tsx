@@ -12,7 +12,7 @@ import { Chip, PrimaryButton, Screen, SecondaryButton, Sheet } from '@/component
 import { listApps, useDistractions } from '@/data/distractions';
 import { usePlayer } from '@/data/player';
 import { KIND_LABEL, KINDS, trackById, type TrackKind } from '@/data/tracks';
-import { BREAKS, focusDuration, formatClock, MIN, plantGrowth, useFocus, useNow, type BreakMinutes, type FocusKind } from '@/data/focus';
+import { BREAKS, focusDuration, formatClock, MIN, plantGrowth, timeLeft, useClock, useFocus, type BreakMinutes, type FocusKind } from '@/data/focus';
 import { selectOpenToday, useStore } from '@/data/store';
 import { colors, font, radius } from '@/theme';
 
@@ -65,17 +65,9 @@ export default function FocusScreen() {
     router.setParams({ mode: undefined, taskId: undefined });
   }, [params.mode, params.taskId]);
 
-  const ticking = f.mode === 'running' || f.mode === 'break';
-  const now = useNow(ticking);
+  const now = useClock((c) => c.now);
   const duration = f.mode === 'idle' ? pick.min * MIN : f.mode === 'break' ? f.breakMin * MIN : focusDuration(f.kind);
-  const remaining =
-    f.mode === 'running' && f.endsAt != null
-      ? Math.max(0, f.endsAt - now)
-      : f.mode === 'paused' && f.remainingMs != null
-        ? f.remainingMs
-        : f.mode === 'break' && f.endsAt != null
-          ? Math.max(0, f.endsAt - now)
-          : duration;
+  const remaining = f.mode === 'idle' ? duration : timeLeft(f, now);
 
   // When the clock reaches zero, focusSounds.ts finishes the round (it works on every tab).
   const active = f.mode === 'running' || f.mode === 'paused';
