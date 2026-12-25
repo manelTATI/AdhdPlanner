@@ -86,7 +86,7 @@ export default function FocusScreen() {
             time={formatClock(remaining)}
             timeLabel={`${Math.ceil(remaining / MIN)} minutes of break left`}
           />
-          <Text style={styles.breakTitle}>{breakOver ? 'Break is over 🌿' : `Take ${f.breakMin}. You earned it 🌿`}</Text>
+          <Text style={styles.breakTitle}>{breakOver ? 'Break is over 🍵' : `Take ${f.breakMin}. You earned it 🍵`}</Text>
           <Text style={styles.breakText}>
             {breakOver ? 'Ready when you are. No rush.' : 'Stretch, sip some water, look out of the window.'}
           </Text>
