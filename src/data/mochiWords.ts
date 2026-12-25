@@ -57,7 +57,7 @@ const WORDS: Record<Lang, Words> = {
     undonePart: 'Put back 💚 I left what you changed since then.',
     nothingToUndo: 'There is nothing to undo right now 🐾',
     changedSince: 'Some of these changed since I asked. Tell me again and I will use the new version 🐾',
-    private: 'Medication stays private on your device, so I did not send that part. You can add it yourself with "Add task" 💚',
+    private: 'Medication stays private on your device, so I did not send that part. For a reminder, tap the bell on Today 🔔',
     medical: 'I can not help with medication doses or timing 💚 Your doctor or pharmacist is the best person to ask.',
     issue: {
       which: "I'm not sure which one you mean. Can you tell me its name?",
@@ -89,7 +89,7 @@ const WORDS: Record<Lang, Words> = {
     undonePart: 'C’est remis 💚 J’ai laissé ce que tu as changé depuis.',
     nothingToUndo: 'Il n’y a rien à annuler pour l’instant 🐾',
     changedSince: 'Certaines choses ont changé depuis. Redis-le-moi et je prendrai la nouvelle version 🐾',
-    private: 'Les médicaments restent privés sur ton appareil, je n’ai donc pas envoyé cette partie. Tu peux l’ajouter avec « Add task » 💚',
+    private: 'Les médicaments restent privés sur ton appareil, je n’ai donc pas envoyé cette partie. Pour un rappel, touche la cloche sur Today 🔔',
     medical: 'Je ne peux pas aider pour les doses ou les heures de médicaments 💚 Ton médecin ou ton pharmacien est la bonne personne.',
     issue: {
       which: 'Je ne sais pas lequel tu veux dire. Tu me donnes son nom ?',
@@ -121,7 +121,7 @@ const WORDS: Record<Lang, Words> = {
     undonePart: 'أعدته 💚 وتركت ما غيّرته أنت بعد ذلك.',
     nothingToUndo: 'لا يوجد شيء للتراجع عنه الآن 🐾',
     changedSince: 'تغيّرت بعض الأشياء منذ سؤالي. أخبرني مرة أخرى وسأستخدم النسخة الجديدة 🐾',
-    private: 'معلومات الدواء تبقى خاصة على جهازك، لذلك لم أرسل هذا الجزء. يمكنك إضافته بنفسك من «Add task» 💚',
+    private: 'معلومات الدواء تبقى خاصة على جهازك، لذلك لم أرسل هذا الجزء. للتذكير، اضغط على الجرس في Today 🔔',
     medical: 'لا أستطيع المساعدة في جرعات الدواء أو أوقاته 💚 الطبيب أو الصيدلي هو الأفضل لهذا السؤال.',
     issue: {
       which: 'لست متأكدًا أيها تقصد. ما اسمها؟',

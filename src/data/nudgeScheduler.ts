@@ -5,7 +5,7 @@ import { AppState } from 'react-native';
 
 import { useFocus } from '@/data/focus';
 import { cancelNudges, getPermission, listenToTaps, scheduleNudges, setUpNotifications, type NotifyResponse } from '@/data/notify';
-import { currentWins, makePlan, nudgeMessage, NUDGES, runNudgeAction, useNudges } from '@/data/nudges';
+import { currentWins, makePlan, nudgeMessage, NUDGES, reminderItems, runNudgeAction, useNudges } from '@/data/nudges';
 import { useStore } from '@/data/store';
 
 let started = false;
@@ -18,11 +18,12 @@ async function run() {
     if (useNudges.getState().permission !== 'granted') return await cancelNudges();
     const wins = currentWins();
     const now = Date.now();
-    await scheduleNudges(
-      plan
+    await scheduleNudges([
+      ...reminderItems(now),
+      ...plan
         .filter((n) => n.at > now)
         .map((n) => ({ kind: n.kind, at: n.at, title: NUDGES[n.kind].title, body: nudgeMessage(n.kind, wins) })),
-    );
+    ]);
   } catch {
     // Notifications not available: the Nudges screen still works.
   }
@@ -41,7 +42,8 @@ export async function refreshPermission() {
 function onTap(r: NotifyResponse) {
   // Give the screens a moment to be ready when the tap opened the app.
   setTimeout(() => {
-    if (r.action === 'later') useNudges.getState().later(r.kind);
+    if (r.kind === 'reminder') router.navigate('/');
+    else if (r.action === 'later') useNudges.getState().later(r.kind);
     else if (r.action === 'go') runNudgeAction(r.kind);
     else router.navigate('/nudges');
   }, 500);
@@ -66,7 +68,7 @@ export async function startNudges() {
   await refreshPermission();
 
   useStore.subscribe((s, prev) => {
-    if (s.tasks !== prev.tasks || s.nudges !== prev.nudges || s.goodDays !== prev.goodDays || s.sessions !== prev.sessions) replanNudges();
+    if (s.tasks !== prev.tasks || s.nudges !== prev.nudges || s.goodDays !== prev.goodDays || s.sessions !== prev.sessions || s.calendar !== prev.calendar || s.reminders !== prev.reminders || s.ticks !== prev.ticks || s.laters !== prev.laters || s.deadlineReminders !== prev.deadlineReminders) replanNudges();
   });
   useFocus.subscribe((s, prev) => {
     if (s.mode !== prev.mode || s.endsAt !== prev.endsAt) replanNudges();

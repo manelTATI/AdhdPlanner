@@ -7,10 +7,12 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { TAB_SCROLL_BOTTOM } from '@/components/MiniPlayer';
 import { MochiCard } from '@/components/MochiCard';
-import { Card, Chip, Screen, SecondaryButton } from '@/components/ui';
+import { Card, Chip, ProgressBar, Screen, SecondaryButton } from '@/components/ui';
 import { WhenField } from '@/components/WhenField';
 import { pickMain } from '@/data/mainTask';
-import { calendarView, daysLeft, KIND, type Entry } from '@/data/calendar';
+import { calendarView, KIND, type Entry } from '@/data/calendar';
+import { goalsOf, type Goal } from '@/data/goals';
+import { leftText } from '@/data/reminderRules';
 import { runCalls } from '@/data/mochi';
 import { dayName } from '@/data/mochiWords';
 import { isTime, span, toMin, type Energy } from '@/data/planRules';
@@ -50,6 +52,8 @@ export default function CalendarScreen() {
 
   const today = dayKey();
   const view = calendarView({ tasks, calendar }, today);
+  const sessions = useStore((s) => s.sessions);
+  const goals = goalsOf({ tasks, calendar, sessions }, today);
   const main = pickMain({ tasks, calendar }, today);
   const anytime = view.anytime.filter((t) => t.id !== main?.task?.id);
   const empty = !main && view.today.length === 0 && anytime.length === 0;
@@ -127,31 +131,13 @@ export default function CalendarScreen() {
         )}
       </Card>}
 
-      {/* Exams */}
-      {view.exams.length > 0 && (
+      {/* Exams and deadlines, with how far you are */}
+      {goals.length > 0 && (
         <>
-          <Text style={styles.section}>Exams</Text>
+          <Text style={styles.section}>My goals</Text>
           <View style={styles.exams}>
-            {view.exams.map((i) => (
-              <Pressable
-                key={i.id}
-                onPress={() => edit(i)}
-                accessibilityRole="button"
-                accessibilityLabel={`Exam ${i.title}, ${dayName(i.date, 'en', true)}, ${daysLeft(i.date, today)}`}
-                style={({ pressed }) => [styles.exam, { borderLeftColor: subjectColor(i.color) }, pressed && { opacity: 0.85 }]}
-              >
-                <View style={styles.flex}>
-                  <Text style={styles.rowTitle} numberOfLines={2}>
-                    🎓 {i.title}
-                  </Text>
-                  <Text style={styles.muted}>
-                    {dayName(i.date)}
-                    {i.start ? `, ${i.start}` : ''}
-                    {i.subject ? ` · ${i.subject}` : ''}
-                  </Text>
-                </View>
-                <Text style={[styles.left, { color: i.color >= 0 ? subjectColor(i.color) : colors.text }]}>{daysLeft(i.date, today)}</Text>
-              </Pressable>
+            {goals.map((g) => (
+              <GoalRow key={g.id} goal={g} />
             ))}
           </View>
         </>
@@ -202,6 +188,38 @@ export default function CalendarScreen() {
       {!whole && <SmallList title="Later" items={view.later} />}
       <SmallList title="Still here, no rush 💚" items={view.earlier} />
     </Screen>
+  );
+}
+
+function GoalRow({ goal: g }: { goal: Goal }) {
+  const left = leftText(g.days);
+  const progress = g.percent === null ? 'Nothing to count yet. Add steps or a study block' : `${g.percent}% · ${g.done} of ${g.total} done`;
+  return (
+    <Pressable
+      onPress={() => router.push({ pathname: '/calendar-item', params: { id: g.id } })}
+      accessibilityRole="button"
+      accessibilityLabel={`${KIND[g.kind].label}: ${g.title}, ${dayName(g.date, 'en', true)}, ${left}. ${progress}. Change`}
+      style={({ pressed }) => [styles.exam, { borderLeftColor: subjectColor(g.color) }, pressed && { opacity: 0.85 }]}
+    >
+      <View style={styles.goalTop}>
+        <View style={styles.flex}>
+          <Text style={styles.rowTitle} numberOfLines={2}>
+            {g.emoji} {g.title}
+          </Text>
+          <Text style={styles.muted}>
+            {dayName(g.date)}
+            {g.start ? `, ${g.start}` : ''}
+            {g.subject ? ` · ${g.subject}` : ''}
+          </Text>
+        </View>
+        <Text style={[styles.left, { color: g.color >= 0 ? subjectColor(g.color) : colors.text }]}>{left}</Text>
+      </View>
+      <ProgressBar kind="step" value={(g.percent ?? 0) / 100} />
+      <Text style={styles.small}>
+        {progress}
+        {g.pomos > 0 ? ` · 🍅 ${g.pomos}` : ''}
+      </Text>
+    </Pressable>
   );
 }
 
@@ -325,9 +343,8 @@ const styles = StyleSheet.create({
   energyChip: { flex: 1, paddingHorizontal: 4 },
   section: { fontFamily: font[800], fontSize: 16, color: colors.text },
   exams: { gap: 8 },
+  goalTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   exam: {
-    flexDirection: 'row',
-    alignItems: 'center',
     gap: 10,
     padding: 12,
     borderRadius: 14,

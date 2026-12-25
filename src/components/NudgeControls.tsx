@@ -14,7 +14,7 @@ const FREQUENCIES: { value: NudgeFrequency; label: string }[] = [
 const FREQUENCY_HINT: Record<NudgeFrequency, string> = {
   rarely: 'One gentle nudge a day.',
   a_little: 'Up to 3 gentle nudges a day.',
-  off: 'No nudges. You can turn them back on anytime.',
+  off: 'No nudges from Mochi. Your own reminders still come.',
 };
 
 export function FrequencyPicker() {
@@ -45,7 +45,7 @@ export function QuietHours() {
   const setNudges = useStore((s) => s.setNudges);
   return (
     <>
-      <Text style={styles.hint}>No nudges at all in this time.</Text>
+      <Text style={styles.hint}>No nudges from Mochi in this time. Your own reminders still come.</Text>
       <TimeStepper label="From" value={nudges.quietStart} other={nudges.quietEnd} onChange={(quietStart) => setNudges({ quietStart })} />
       <TimeStepper label="To" value={nudges.quietEnd} other={nudges.quietStart} onChange={(quietEnd) => setNudges({ quietEnd })} />
     </>

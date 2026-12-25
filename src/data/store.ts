@@ -16,6 +16,7 @@ import { colors } from '@/theme';
 
 import { findOldDemo } from './oldDemo';
 import type { Energy, PlanItem } from './planRules';
+import type { Reminder } from './reminderRules';
 
 export const MAX_TODAY = 5;
 export const MAX_TEXT = 500;
@@ -194,6 +195,11 @@ type Data = {
   day: DayLog | null;
   /** Cards under Mochi's messages, by message id. Only on this device. */
   cards: Record<string, MochiCard>;
+  /** Your own reminders, what is ticked (key → when) and "in 30 min" (key → until). Only on this device: never synced, never sent to the AI. */
+  reminders: Reminder[];
+  ticks: Record<string, string>;
+  laters: Record<string, number>;
+  deadlineReminders: boolean;
   /** Good days kept from before sync (newer ones come from points and focus sessions). */
   oldGoodDays: string[];
   /** False until something is changed on this device. */
@@ -267,6 +273,10 @@ type Actions = {
   /** Save changes from Mochi or the calendar. With `undo`, rows that come back are also un-deleted on the server. */
   applyRows: (rows: RowChange[], undo?: boolean) => void;
   putCard: (messageId: string, card: MochiCard) => void;
+  saveReminder: (r: Reminder) => void;
+  removeReminder: (id: string) => void;
+  tickReminder: (key: string, done: boolean) => void;
+  laterReminder: (key: string) => void;
   dropCard: (messageId: string) => void;
   /** Take back a focus session that was saved when the timer was stopped by mistake. */
   removeSession: (id: string) => void;
@@ -347,6 +357,10 @@ function initialData(): Data {
     calendar: [],
     day: null,
     cards: {},
+    reminders: [],
+    ticks: {},
+    laters: {},
+    deadlineReminders: true,
     tasks: [],
     points: [],
     oldGoodDays: [],
@@ -685,6 +699,21 @@ export const useStore = create<State>()(
             const others = Object.entries(s.cards).filter(([id]) => id !== messageId);
             return { cards: Object.fromEntries([...others, [messageId, card]].slice(-MAX_CARDS)) };
           }),
+        saveReminder: (r) => set((s) => ({ reminders: s.reminders.some((x) => x.id === r.id) ? s.reminders.map((x) => (x.id === r.id ? r : x)) : [...s.reminders, r] })),
+        removeReminder: (id) => {
+          const keep = <T>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).filter(([k]) => !k.startsWith(`${id}|`)));
+          set((s) => ({ reminders: s.reminders.filter((x) => x.id !== id), ticks: keep(s.ticks), laters: keep(s.laters) }));
+        },
+        tickReminder: (key, done) =>
+          set((s) => {
+            // Only the last 60 days are kept.
+            const from = new Date(Date.now() - 60 * 86_400_000).toISOString();
+            const ticks = Object.fromEntries(Object.entries(s.ticks).filter(([k, at]) => k !== key && at > from));
+            if (done) ticks[key] = new Date().toISOString();
+            const laters = Object.fromEntries(Object.entries(s.laters).filter(([k, until]) => k !== key && until > Date.now()));
+            return { ticks, laters };
+          }),
+        laterReminder: (key) => set((s) => ({ laters: { ...s.laters, [key]: Date.now() + 30 * 60_000 } })),
         dropCard: (messageId) => set((s) => ({ cards: Object.fromEntries(Object.entries(s.cards).filter(([id]) => id !== messageId)) })),
         removeSession: (id) => {
           const key: RowKey = `focus_sessions:${id}`;
@@ -882,6 +911,10 @@ export const useStore = create<State>()(
         calendar: s.calendar,
         day: s.day,
         cards: s.cards,
+        reminders: s.reminders,
+        ticks: s.ticks,
+        laters: s.laters,
+        deadlineReminders: s.deadlineReminders,
         oldGoodDays: s.oldGoodDays,
         touched: s.touched,
         ownerId: s.ownerId,
@@ -963,6 +996,10 @@ function migrateFromPhase1(old: Phase1Data): Data {
     calendar: [],
     day: null,
     cards: {},
+    reminders: [],
+    ticks: {},
+    laters: {},
+    deadlineReminders: true,
     oldGoodDays: old.goodDays ?? [],
     touched: true,
     ...EMPTY_SYNC,

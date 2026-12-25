@@ -8,12 +8,14 @@ import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, w
 import { useShallow } from 'zustand/react/shallow';
 
 import { TAB_SCROLL_BOTTOM } from '@/components/MiniPlayer';
+import { MyReminders } from '@/components/MyReminders';
 import { MochiAvatar } from '@/components/MochiAvatar';
 import { FrequencyPicker, QuietHours } from '@/components/NudgeControls';
 import { Card, PrimaryButton, Screen, SecondaryButton } from '@/components/ui';
 import { askPermission } from '@/data/notify';
 import { hasWins, NUDGE_ORDER, NUDGES, nudgeMessage, runNudgeAction, useNudges, type NudgeKind, type PlannedNudge } from '@/data/nudges';
 import { dayKey, useStore } from '@/data/store';
+import { useMinute } from '@/lib/useMinute';
 import { colors, font } from '@/theme';
 
 const clock = (at: number) => {
@@ -21,19 +23,8 @@ const clock = (at: number) => {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 };
 
-/** A minute clock, so snoozes end and new nudges show up while the screen is open. */
-function useMinute() {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(id);
-  }, []);
-  return now;
-}
-
 export default function NudgesScreen() {
   const now = useMinute();
-  const frequency = useStore((s) => s.nudges.frequency);
   const wins = useStore(useShallow((s) => ({ days: s.goodDays.length, tasks: s.tasks.filter((t) => t.doneAt).length })));
   const { planned, snoozedUntil, doneOn, permission, explainerDismissed } = useNudges();
 
@@ -49,7 +40,8 @@ export default function NudgesScreen() {
   const kinds = NUDGE_ORDER.filter((k) => (k !== 'wins' || hasWins(wins)) && doneOn[k] !== today);
   // The yoga nudge only shows on a day it was planned (after 60+ focus minutes).
   if (planned.some((n) => n.kind === 'yoga' && dayKey(new Date(n.at)) === today)) kinds.unshift('yoga');
-  const showExplainer = frequency !== 'off' && permission === 'unknown' && !explainerDismissed;
+  const wantsPhone = useStore((s) => s.nudges.frequency !== 'off' || s.reminders.length > 0);
+  const showExplainer = wantsPhone && permission === 'unknown' && !explainerDismissed;
 
   const back = () => (router.canGoBack() ? router.back() : router.navigate('/'));
 
@@ -63,17 +55,20 @@ export default function NudgesScreen() {
         <BobbingMochi />
         <View style={styles.headerText}>
           <Text style={styles.title} accessibilityRole="header">
-            Mochi&apos;s nudges
+            Reminders
           </Text>
-          <Text style={styles.subtitle}>Soft reminders, never bossy. Snooze anytime 🐾</Text>
+          <Text style={styles.subtitle}>Your own reminders, and soft nudges from Mochi 🐾</Text>
         </View>
       </View>
 
       {showExplainer && <PhoneExplainer />}
-      {frequency !== 'off' && permission === 'denied' && (
-        <Text style={styles.note}>Phone nudges are off in your phone&apos;s settings. Mochi will still leave them here 🐾</Text>
+      {wantsPhone && permission === 'denied' && (
+        <Text style={styles.note}>Phone notifications are off in your settings. Mochi will still leave everything here 🐾</Text>
       )}
 
+      <MyReminders now={now} />
+
+      <Text style={styles.cardTitle}>From Mochi</Text>
       {kinds.map((kind) => (
         <NudgeCard
           key={kind}
@@ -159,12 +154,12 @@ function PhoneExplainer() {
   };
   return (
     <Card style={styles.explainer}>
-      <Text style={styles.cardTitle}>Can Mochi nudge you on your phone? 🔔</Text>
+      <Text style={styles.cardTitle}>Can Mochi remind you on your phone? 🔔</Text>
       <Text style={styles.message}>
-        A few kind reminders a day, never in your quiet hours. No sounds, no badges. You can change this anytime.
+        Your own reminders come at the times you choose, and can make a sound. Mochi&apos;s nudges are silent and never come in your quiet hours.
       </Text>
       <View style={styles.explainerButtons}>
-        <PrimaryButton title="Yes, nudge me" onPress={allow} disabled={asking} style={styles.flex} />
+        <PrimaryButton title="Yes, remind me" onPress={allow} disabled={asking} style={styles.flex} />
         <SecondaryButton title="Not now" onPress={() => useNudges.getState().dismissExplainer()} style={styles.flex} />
       </View>
     </Card>

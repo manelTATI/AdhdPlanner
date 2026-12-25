@@ -59,6 +59,7 @@ Tests (no key or network needed):
 node --no-warnings scripts/test-api-chat.ts
 node --no-warnings --import ./scripts/ts-imports.mjs scripts/test-mochi-ops.ts
 node --no-warnings --import ./scripts/ts-imports.mjs scripts/test-plan-rules.ts
+node --no-warnings --import ./scripts/ts-imports.mjs scripts/test-reminders.ts
 ```
 
 ## Security rules (row-level security)

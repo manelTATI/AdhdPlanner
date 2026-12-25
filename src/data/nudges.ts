@@ -11,10 +11,15 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import { useShallow } from 'zustand/react/shallow';
 
 import { useFocus } from '@/data/focus';
-import { LATER_MS, planNudges, type NudgeKind, type PlannedNudge, type Wins } from '@/data/nudgePlan';
+import { inQuietHours, LATER_MS, planNudges, type NudgeKind, type PlannedNudge, type Wins } from '@/data/nudgePlan';
+import { goalsOf } from '@/data/goals';
+import { dueNow, planDeadlines, planReminders } from '@/data/reminderRules';
 import { dayKey, selectDoneToday, selectOpenToday, useStore } from '@/data/store';
 
 export * from '@/data/nudgePlan';
+
+/** What goes to the phone: one of Mochi's nudges, or your own reminder or deadline. */
+export type NotifyItem = { kind: NudgeKind | 'reminder'; at: number; title: string; body: string };
 
 export function currentWins(): Wins {
   const s = useStore.getState();
@@ -80,7 +85,8 @@ export function useHasNewNudge() {
     const id = setInterval(() => setNow(Date.now()), 60_000);
     return () => clearInterval(id);
   }, []);
-  return hasNewNudge(s, now);
+  const due = useStore(useShallow((x) => ({ reminders: x.reminders, ticks: x.ticks, laters: x.laters })));
+  return hasNewNudge(s, now) || dueNow(due, now).length > 0;
 }
 
 /** Make a fresh plan from the current tasks, settings, focus and what was already given. */
@@ -101,6 +107,15 @@ export function makePlan(now = Date.now()): PlannedNudge[] {
     focusMinutesToday: s.sessions.filter((x) => dayKey(x.finishedAt) === dayKey(new Date(now).toISOString())).reduce((a, x) => a + x.minutes, 0),
   });
   return [...given, ...future];
+}
+
+/** Your own reminders and the deadlines, for the phone. "Off" for Mochi's nudges doesn't silence these. */
+export function reminderItems(now = Date.now()): NotifyItem[] {
+  const s = useStore.getState();
+  const f = useFocus.getState();
+  const mine = planReminders(s, now, f.mode === 'running' ? f.endsAt : null);
+  const deadlines = s.deadlineReminders ? planDeadlines(goalsOf(s, dayKey(new Date(now))), now, (at) => inQuietHours(at, s.nudges), s.nudges.quietEnd) : [];
+  return [...mine, ...deadlines].map((x) => ({ kind: 'reminder', ...x }));
 }
 
 // ---- What the buttons do ----

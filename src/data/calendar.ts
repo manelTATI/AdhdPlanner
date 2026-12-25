@@ -46,7 +46,7 @@ export function calendarView(data: Data, today: string) {
       .map((date) => ({ date, main: chosenMain(data, date), items: all.filter((i) => i.date === date) }))
       .filter((d) => d.main || d.items.length > 0),
     exams: all.filter((i) => i.kind === 'exam' && i.date >= today && !i.done),
-    later: all.filter((i) => i.date > end && i.kind !== 'exam' && !i.done),
+    later: all.filter((i) => i.date > end && i.kind !== 'exam' && i.kind !== 'task' && !i.done),
     earlier: all.filter((i) => i.date < today && !i.done && (i.kind === 'study' || i.kind === 'task')),
   };
 }

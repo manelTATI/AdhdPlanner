@@ -8,6 +8,7 @@ import { useShallow } from 'zustand/react/shallow';
 
 import { calendarHint } from '@/data/calendar';
 import { TAB_SCROLL_BOTTOM } from '@/components/MiniPlayer';
+import { DueCard } from '@/components/DueCard';
 import { MainTaskCard } from '@/components/MainTaskCard';
 import { MochiAvatar } from '@/components/MochiAvatar';
 import { MochiCard } from '@/components/MochiCard';
@@ -129,7 +130,7 @@ export default function TodayScreen() {
         <Pressable
           onPress={() => router.navigate('/nudges')}
           accessibilityRole="button"
-          accessibilityLabel={hasNewNudge ? "Mochi's nudges, something new" : "Mochi's nudges"}
+          accessibilityLabel={hasNewNudge ? 'Reminders, something new' : 'Reminders'}
           style={({ pressed }) => [styles.bell, pressed && { opacity: 0.85 }]}
         >
           <Bell size={22} color={colors.text} strokeWidth={2.2} />
@@ -149,6 +150,7 @@ export default function TodayScreen() {
       <NameCard />
       <HomeScreenCard />
 
+      <DueCard />
       {main && (
         <MainTaskCard
           key={dayKey()}
