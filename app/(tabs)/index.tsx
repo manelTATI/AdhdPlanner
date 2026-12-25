@@ -1,24 +1,31 @@
 // Today (home tab): greeting, day progress with Mochi, up to 5 open tasks, Done today.
 import { router } from 'expo-router';
-import { Bell, Check, Plus, Star } from '@/components/icons';
+import { Bell, CalendarDays, Check, ChevronRight, Plus, Star } from '@/components/icons';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import Animated, { FadeIn, FadeOutRight, LinearTransition, useReducedMotion } from 'react-native-reanimated';
 import { useShallow } from 'zustand/react/shallow';
 
+import { calendarHint } from '@/data/calendar';
 import { TAB_SCROLL_BOTTOM } from '@/components/MiniPlayer';
+import { DueCard } from '@/components/DueCard';
+import { MainTaskCard } from '@/components/MainTaskCard';
 import { MochiAvatar } from '@/components/MochiAvatar';
+import { MochiCard } from '@/components/MochiCard';
 import { HomeScreenCard } from '@/components/HomeScreenGuide';
 import { NameCard } from '@/components/NameCard';
 import { ProfilePhoto } from '@/components/ProfilePhoto';
 import { openMenu } from '@/components/SideMenu';
+import { PomoCount, useStartPomo } from '@/components/StartPomo';
 import { useStartSheet } from '@/components/StartSheet';
 import { StepsSheet } from '@/components/StepsSheet';
 import { TaskCard } from '@/components/TaskCard';
 import { Card, PrimaryButton, ProgressBar, Screen, SecondaryButton, Sheet } from '@/components/ui';
+import { pickMain } from '@/data/mainTask';
+import { acceptMain } from '@/data/mochi';
 import { useHasNewNudge } from '@/data/nudges';
 import { toggleSomeday, useSomedayUi } from '@/data/somedayUi';
-import { MAX_TODAY, selectDoneToday, selectName, selectOpenToday, selectSomeday, useStore } from '@/data/store';
+import { dayKey, MAX_TODAY, selectDoneToday, selectName, selectOpenToday, selectSomeday, useStore } from '@/data/store';
 import { stepTick } from '@/lib/feedback';
 import { colors, font, radius, space } from '@/theme';
 
@@ -47,12 +54,21 @@ export default function TodayScreen() {
   const moveToSomeday = useStore((s) => s.moveToSomeday);
   const hasNewNudge = useHasNewNudge();
   const undoTask = useStore((s) => s.undoTask);
+  const hint = useStore(calendarHint);
+  const tasks = useStore((s) => s.tasks);
+  const calendar = useStore((s) => s.calendar);
+  const main = pickMain({ tasks, calendar }, dayKey());
+  // One clear thing first: the others wait, folded, until you want them.
+  const others = open.filter((t) => t.id !== main?.task?.id);
+  const [showOthers, setShowOthers] = useState(false);
+  const unfolded = showOthers || !main;
 
   const [stepsFor, setStepsFor] = useState<string | null>(null);
   const [showDone, setShowDone] = useState(false);
   const [movingId, setMovingId] = useState<string | null>(null);
   const [fullNote, setFullNote] = useState(false);
   const start = useStartSheet();
+  const pomo = useStartPomo();
 
   // Finish a task: the circle pops, then the card slides into Done today.
   const reduceMotion = useReducedMotion();
@@ -64,6 +80,7 @@ export default function TodayScreen() {
       stepTick();
       setTimeout(
         () => {
+          if (id === main?.task?.id && !main.chosen) acceptMain(); // it was today's main task
           completeTask(id);
           setFinishing((ids) => ids.filter((x) => x !== id));
         },
@@ -113,7 +130,7 @@ export default function TodayScreen() {
         <Pressable
           onPress={() => router.navigate('/nudges')}
           accessibilityRole="button"
-          accessibilityLabel={hasNewNudge ? "Mochi's nudges, something new" : "Mochi's nudges"}
+          accessibilityLabel={hasNewNudge ? 'Reminders, something new' : 'Reminders'}
           style={({ pressed }) => [styles.bell, pressed && { opacity: 0.85 }]}
         >
           <Bell size={22} color={colors.text} strokeWidth={2.2} />
@@ -133,6 +150,20 @@ export default function TodayScreen() {
       <NameCard />
       <HomeScreenCard />
 
+      <DueCard />
+      {main && (
+        <MainTaskCard
+          key={dayKey()}
+          main={main}
+          finishing={!!main.task && finishing.includes(main.task.id)}
+          onFinish={(id) => finish(id)}
+          onStart={pomo.start}
+          onOpenSteps={setStepsFor}
+          onSmallTask={start.open}
+        />
+      )}
+      <MochiCard id="today" closable />
+
       {/* 2. Today card */}
       <Card big style={styles.todayCard}>
         <View style={styles.rowBetween}>
@@ -150,7 +181,20 @@ export default function TodayScreen() {
           </Text>
         </View>
       </Card>
-      {open.length > 0 && (
+      <Pressable
+        onPress={() => router.navigate('/calendar')}
+        accessibilityRole="button"
+        accessibilityLabel={`Calendar. ${hint}`}
+        style={({ pressed }) => [styles.calendarRow, pressed && { opacity: 0.85 }]}
+      >
+        <CalendarDays size={20} color={colors.text} strokeWidth={2.2} />
+        <Text style={styles.calendarText}>Calendar</Text>
+        <Text style={styles.calendarHint} numberOfLines={1}>
+          {hint}
+        </Text>
+        <ChevronRight size={18} color={colors.textMuted} strokeWidth={2.4} />
+      </Pressable>
+      {open.length > 0 && !main && (
         <Pressable
           onPress={start.open}
           accessibilityRole="button"
@@ -163,7 +207,14 @@ export default function TodayScreen() {
 
       {/* 3. My tasks */}
       <View style={styles.rowBetween}>
-        <Text style={styles.section}>My tasks</Text>
+        {main && others.length > 0 ? (
+          <Pressable onPress={() => setShowOthers((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: showOthers }} style={styles.fold}>
+            <Text style={styles.section}>Later today ({others.length})</Text>
+            <Text style={styles.doneToggle}>{showOthers ? 'hide' : 'tap to see'}</Text>
+          </Pressable>
+        ) : (
+          <Text style={styles.section}>{main ? 'Nothing else today 🌱' : 'My tasks'}</Text>
+        )}
         <Pressable
           onPress={() => router.push('/add-task')}
           accessibilityRole="button"
@@ -178,13 +229,14 @@ export default function TodayScreen() {
 
       {/* 4. Task cards */}
       <View style={styles.list}>
-        {open.map((task) => (
+        {(unfolded ? others : []).map((task) => (
           <Animated.View key={task.id} entering={FadeIn.duration(200)} exiting={FadeOutRight.duration(250)} layout={LinearTransition.duration(250)}>
             <TaskCard
               task={task}
               finishing={finishing.includes(task.id)}
               onCheck={() => finish(task.id)}
-              onOpen={() => setStepsFor(task.id)}
+              onStart={() => pomo.start(task.id)}
+              onOpenSteps={() => setStepsFor(task.id)}
               onLongPress={() => setMovingId(task.id)}
             />
           </Animated.View>
@@ -213,6 +265,7 @@ export default function TodayScreen() {
                 <Text style={styles.doneTitle} numberOfLines={1}>
                   {task.title}
                 </Text>
+                <PomoCount taskId={task.id} hideZero />
                 <Pressable
                   onPress={() => undoTask(task.id)}
                   accessibilityRole="button"
@@ -281,6 +334,7 @@ export default function TodayScreen() {
         <SecondaryButton title="Keep it on Today" onPress={() => setMovingId(null)} />
       </Sheet>
       {start.sheet}
+      {pomo.sheet}
     </Screen>
   );
 }
@@ -328,6 +382,20 @@ const styles = StyleSheet.create({
   },
   scoreText: { fontFamily: font[800], fontSize: 16, color: colors.yellow },
   todayCard: { gap: 12 },
+  calendarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: 48,
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    marginTop: -6,
+  },
+  calendarText: { fontFamily: font[800], fontSize: 15, color: colors.text },
+  calendarHint: { flex: 1, fontFamily: font[600], fontSize: 13, color: colors.textMuted, textAlign: 'right' },
   startPill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -349,6 +417,7 @@ const styles = StyleSheet.create({
   mochiLine: { flex: 1, fontFamily: font[400], fontSize: 14, color: colors.textSoft },
   mochiName: { fontFamily: font[800], color: colors.catOrange },
   section: { fontFamily: font[800], fontSize: 16, color: colors.text },
+  fold: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
   addPill: {
     flexDirection: 'row',
     alignItems: 'center',

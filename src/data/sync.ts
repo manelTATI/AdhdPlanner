@@ -51,6 +51,8 @@ let running: Promise<void> | null = null;
 let again = false;
 let failures = 0;
 let lastProfileScore: number | null = null;
+/** Changes whose table is not on the server yet: they stay safe on this device. */
+let blocked = 0;
 
 /** Start syncing for this logged-in user (safe to call again with the same user). */
 export function startSync(uid: string) {
@@ -78,7 +80,9 @@ export function startSync(uid: string) {
 
   // Live pings from your other devices.
   channel = sb.channel(`sync-${uid}`);
-  for (const table of TABLES) {
+  // Not calendar_items: on a server without that table yet, asking for it would stop the pings for all the others.
+  // The calendar still comes with every normal sync.
+  for (const table of TABLES.filter((t) => t !== 'calendar_items')) {
     channel.on('postgres_changes', { event: '*', schema: 'public', table, filter: `user_id=eq.${uid}` }, () => schedule(250));
   }
   channel.subscribe((status) => {
@@ -141,8 +145,9 @@ function run(): Promise<void> {
       const { score } = useStore.getState();
       if (lastProfileScore !== null && score !== lastProfileScore) useStore.getState().markDirty(PROFILE_KEY);
       failures = 0;
-      const pending = Object.keys(useStore.getState().dirty).length > 0;
-      setStatus(pending ? 'syncing' : 'synced');
+      const waiting = Object.keys(useStore.getState().dirty).length;
+      const pending = waiting > blocked; // don't retry non-stop for a table that isn't there
+      setStatus(pending ? 'syncing' : waiting ? 'offline' : 'synced');
       if (pending) again = true;
     } catch (e) {
       // Offline or a hiccup: everything is saved on this device. Try again a bit later.
@@ -247,10 +252,29 @@ function rowFor(s: State, uid: string, table: Table, id: string): Row | null {
       const c = s.chat.find((x) => x.id === id);
       return c ? { ...base, role: c.role, text: c.text.slice(0, 2000), ideas: c.ideas, created_at: c.createdAt } : null;
     }
+    case 'calendar_items': {
+      const c = s.calendar.find((x) => x.id === id);
+      return c
+        ? {
+            ...base,
+            kind: c.kind,
+            title: c.title,
+            subject: c.subject,
+            color: c.color,
+            date: c.date,
+            start_time: c.start,
+            end_time: c.end,
+            task_id: c.taskId,
+            done_at: c.doneAt,
+            created_at: c.createdAt,
+          }
+        : null;
+    }
   }
 }
 
 async function upload(sb: SupabaseClient, uid: string) {
+  blocked = 0;
   const s = useStore.getState();
   const sent = { ...s.dirty };
   const keys = Object.keys(sent);
@@ -258,13 +282,17 @@ async function upload(sb: SupabaseClient, uid: string) {
 
   const rows = new Map<Table, Row[]>();
   const removals = new Map<Table, { id: string; at: string }[]>();
+  const comebacks = new Map<Table, string[]>(); // deleted, then brought back with Undo
   for (const key of keys) {
     const cut = key.indexOf(':');
     const table = key.slice(0, cut) as Table;
     const id = key.slice(cut + 1);
     if (!TABLES.includes(table)) continue;
     const row = rowFor(s, uid, table, id);
-    if (row) rows.set(table, [...(rows.get(table) ?? []), row]);
+    if (row) {
+      rows.set(table, [...(rows.get(table) ?? []), row]);
+      if (s.deleted[key] === '') comebacks.set(table, [...(comebacks.get(table) ?? []), id]);
+    }
     else if (s.deleted[key]) removals.set(table, [...(removals.get(table) ?? []), { id, at: s.deleted[key] }]);
   }
 
@@ -274,17 +302,30 @@ async function upload(sb: SupabaseClient, uid: string) {
       for (let i = 0; i < list.length; i += PAGE) await upsert(sb, table, list.slice(i, i + PAGE));
     } catch (e) {
       if (!isMissingTable(e)) throw e;
-      for (const key of keys) if (key.startsWith(`${table}:`)) delete sent[key]; // keep them for later
+      for (const key of keys) {
+        if (!key.startsWith(`${table}:`)) continue;
+        delete sent[key]; // keep them for later
+        blocked++;
+      }
       continue;
+    }
+    const back = comebacks.get(table) ?? [];
+    for (let i = 0; i < back.length; i += 50) {
+      const { error } = await sb.from(table).update({ deleted_at: null }).in('id', back.slice(i, i + 50));
+      if (error && !isFatal(error)) throw error;
     }
     // Deletes are kept as a "deleted_at" mark, so your other devices hear about them too.
     for (const r of removals.get(table) ?? []) {
       const { error } = await sb.from(table).update({ deleted_at: r.at }).eq('id', r.id);
-      if (error && !isFatal(error)) throw error;
+      if (error && isMissingTable(error)) {
+        delete sent[`${table}:${r.id}`];
+        blocked++;
+      } else if (error && !isFatal(error)) throw error;
     }
   }
   if (rows.has('profiles')) lastProfileScore = s.score;
-  useStore.getState().markUploaded(sent);
+  // Nothing went up (its table isn't there yet): leave the list alone, or this would start another sync right away.
+  if (Object.keys(sent).length > 0) useStore.getState().markUploaded(sent);
 }
 
 async function upsert(sb: SupabaseClient, table: Table, rows: Row[]) {
@@ -370,6 +411,24 @@ function toIncoming(table: Table, r: DbRow): Incoming {
           role: r.role === 'mochi' ? 'mochi' : 'user',
           text: String(r.text),
           ideas: Array.isArray(r.ideas) ? (r.ideas as ChatMessage['ideas']) : [],
+          createdAt: String(r.created_at),
+        },
+      };
+    case 'calendar_items':
+      return {
+        table,
+        deleted,
+        row: {
+          id: r.id,
+          kind: r.kind as 'exam',
+          title: String(r.title),
+          subject: String(r.subject ?? ''),
+          color: Number(r.color ?? -1),
+          date: String(r.date),
+          start: str(r.start_time),
+          end: str(r.end_time),
+          taskId: str(r.task_id),
+          doneAt: str(r.done_at),
           createdAt: String(r.created_at),
         },
       };

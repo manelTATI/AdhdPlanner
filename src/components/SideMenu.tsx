@@ -2,7 +2,7 @@
 // Slides in 40 px and fades 0.4 → 1 over 0.35 s (Reduce motion: no slide). The dim overlay closes it.
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, type Href } from 'expo-router';
-import { Award, Bell, Flag, Gift, Leaf, Lightbulb, ListChecks, Moon, Settings, Timer, type LucideIcon } from '@/components/icons';
+import { Award, Bell, CalendarDays, Flag, Gift, Leaf, Lightbulb, ListChecks, Moon, Settings, Timer, type LucideIcon } from '@/components/icons';
 import { useEffect, useId, useState } from 'react';
 import { BackHandler, PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
@@ -28,10 +28,11 @@ const DURATION = 350;
 type Row = { label: string; icon: LucideIcon; to?: Href; someday?: boolean; badge?: 'NEW' | 'soon'; dot?: boolean; soonText?: string };
 const ROWS: Row[] = [
   { label: 'Today', icon: ListChecks, to: '/' },
+  { label: 'Calendar', icon: CalendarDays, to: '/calendar', badge: 'NEW' },
   { label: 'Someday', icon: Moon, to: '/', someday: true },
   { label: 'Brain dump', icon: Lightbulb, to: '/brain-dump' },
   { label: 'Focus', icon: Timer, to: '/focus' },
-  { label: "Mochi's nudges", icon: Bell, to: '/nudges', badge: 'NEW' },
+  { label: 'Reminders', icon: Bell, to: '/nudges' },
   { label: 'Relax and yoga', icon: Leaf, to: '/relax' },
   { label: 'Quests', icon: Flag, badge: 'soon' },
   { label: 'Wishlist', icon: Gift, badge: 'soon' },

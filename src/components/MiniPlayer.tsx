@@ -24,8 +24,8 @@ import { KIND_LABEL, trackById } from '@/data/tracks';
 import { colors, font } from '@/theme';
 
 export const PLAYER_HEIGHT = 60;
-/** Bottom padding for scroll screens in the tabs, so the last item always scrolls above the player. */
-export const TAB_SCROLL_BOTTOM = 110 + PLAYER_HEIGHT + 12;
+/** Bottom padding for scroll screens in the tabs, so the last item always scrolls above the player and the floating timer. */
+export const TAB_SCROLL_BOTTOM = 110 + PLAYER_HEIGHT + 12 + 44;
 
 export function MiniPlayer() {
   const insets = useSafeInsets();

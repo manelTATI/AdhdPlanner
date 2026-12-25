@@ -15,12 +15,16 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import { colors } from '@/theme';
 
 import { findOldDemo } from './oldDemo';
+import type { Energy, PlanItem } from './planRules';
+import type { Reminder } from './reminderRules';
 
 export const MAX_TODAY = 5;
 export const MAX_TEXT = 500;
 export const POINTS = { task: 10, step: 2, focusMinute: 1, relax: 5 } as const;
 /** The chat with Mochi keeps this many messages. */
 export const MAX_CHAT = 50;
+/** Cards kept under Mochi's messages (they hold what Undo needs). */
+const MAX_CARDS = 12;
 
 /** Growth stages by points. */
 export const STAGES = [
@@ -90,10 +94,44 @@ export type ChatMessage = {
   createdAt: string;
 };
 
+/** Today's wake-up time and energy. Kept on this device; a new day starts empty. */
+export type DayLog = { date: string; wake: string | null; energy: Energy | null; /** "Stop for today" after the main task. */ rest?: boolean };
+
+/** One row before and after a change by Mochi or the calendar. Swap the two and you have Undo. */
+export type RowChange =
+  | { table: 'tasks'; id: string; before: Task | null; after: Task | null }
+  | { table: 'calendar_items'; id: string; before: PlanItem | null; after: PlanItem | null }
+  | { table: 'day'; id: 'day'; before: DayLog | null; after: DayLog | null };
+
+/** What the focus timer was doing, so stopping it can be undone. */
+export type FocusChange =
+  | { type: 'start'; minutes: 25 | 2; taskId: string | null }
+  | { type: 'stop'; was?: { kind: 25 | 2; taskId: string | null; remainingMs: number; sessionId: string | null } };
+
+/** A line on the list you check before a plan is saved. */
+export type DraftItem = {
+  key: string;
+  on: boolean;
+  kind: PlanItem['kind'];
+  title: string;
+  subject: string;
+  date: string | null;
+  start: string | null;
+  end: string | null;
+  /** The date as written on the plan, and what to double-check about it. */
+  written: string;
+  note: 'missing' | 'unclear' | 'past' | 'weekday' | 'year' | null;
+};
+
+/** The card under a Mochi message: what changed (with Undo), a question first, or a plan to check. */
+export type MochiCard =
+  | { kind: 'changes'; state: 'ask' | 'done' | 'undone' | 'cancelled'; lines: string[]; rows: RowChange[]; focus: FocusChange | null }
+  | { kind: 'review'; items: DraftItem[] };
+
 export type NewTask = { title: string; emoji: string; tag: Tag; steps: { title: string; done: boolean }[]; list: 'today' | 'someday' };
 
 /** Synced tables, in upload order. */
-export const TABLES = ['profiles', 'tasks', 'steps', 'thoughts', 'focus_sessions', 'points_log', 'moods', 'chat_messages'] as const;
+export const TABLES = ['profiles', 'tasks', 'steps', 'thoughts', 'focus_sessions', 'points_log', 'moods', 'chat_messages', 'calendar_items'] as const;
 export type Table = (typeof TABLES)[number];
 /** `${table}:${id}`. The profile row is 'profiles:me' (its id is the user id). */
 export type RowKey = `${Table}:${string}`;
@@ -152,6 +190,16 @@ type Data = {
   moods: Mood[];
   /** The chat with Mochi, oldest first (last MAX_CHAT kept). */
   chat: ChatMessage[];
+  /** Exams, events, study blocks, and the day a task is for. */
+  calendar: PlanItem[];
+  day: DayLog | null;
+  /** Cards under Mochi's messages, by message id. Only on this device. */
+  cards: Record<string, MochiCard>;
+  /** Your own reminders, what is ticked (key → when) and "in 30 min" (key → until). Only on this device: never synced, never sent to the AI. */
+  reminders: Reminder[];
+  ticks: Record<string, string>;
+  laters: Record<string, number>;
+  deadlineReminders: boolean;
   /** Good days kept from before sync (newer ones come from points and focus sessions). */
   oldGoodDays: string[];
   /** False until something is changed on this device. */
@@ -188,6 +236,7 @@ export type Incoming =
   | { table: 'points_log'; row: PointRow; deleted: boolean }
   | { table: 'moods'; row: Mood; deleted: boolean }
   | { table: 'chat_messages'; row: ChatMessage; deleted: boolean }
+  | { table: 'calendar_items'; row: PlanItem; deleted: boolean }
   | { table: 'profiles'; row: { name: string; guideSeen: boolean; avatarUrl: string | null; nudges: NudgeSettings }; deleted: boolean };
 
 type Actions = {
@@ -221,6 +270,16 @@ type Actions = {
   putChat: (msg: ChatMessage) => void;
   /** "+ Today" on one of Mochi's ideas, or undo it. Returns 'full' when Today was full (it went to Someday). */
   toggleIdea: (messageId: string, index: number) => 'added' | 'someday' | 'removed' | null;
+  /** Save changes from Mochi or the calendar. With `undo`, rows that come back are also un-deleted on the server. */
+  applyRows: (rows: RowChange[], undo?: boolean) => void;
+  putCard: (messageId: string, card: MochiCard) => void;
+  saveReminder: (r: Reminder) => void;
+  removeReminder: (id: string) => void;
+  tickReminder: (key: string, done: boolean) => void;
+  laterReminder: (key: string) => void;
+  dropCard: (messageId: string) => void;
+  /** Take back a focus session that was saved when the timer was stopped by mistake. */
+  removeSession: (id: string) => void;
   /** Call once per app open; returns true when it has been 2+ days since the last open. */
   registerOpen: () => boolean;
 
@@ -240,6 +299,10 @@ type Actions = {
 };
 
 export type State = Data & Derived & Launch & Actions;
+
+/** Full 25-minute rounds done on a task. Rounds stopped early give points, but are not a whole pomodoro. */
+export const selectPomos = (taskId: string | null) => (s: Pick<Data, 'sessions'>) =>
+  taskId ? s.sessions.filter((x) => x.taskId === taskId && x.kind === '25' && x.minutes >= 25).length : 0;
 
 function derive(d: Pick<Data, 'points' | 'sessions' | 'oldGoodDays'>): Derived {
   const days = new Set(d.oldGoodDays);
@@ -291,6 +354,13 @@ function initialData(): Data {
     sessions: [],
     moods: [],
     chat: [],
+    calendar: [],
+    day: null,
+    cards: {},
+    reminders: [],
+    ticks: {},
+    laters: {},
+    deadlineReminders: true,
     tasks: [],
     points: [],
     oldGoodDays: [],
@@ -309,6 +379,7 @@ function allKeys(d: Data): RowKey[] {
     ...d.points.map((p): RowKey => `points_log:${p.id}`),
     ...d.moods.map((m): RowKey => `moods:${m.id}`),
     ...d.chat.map((c): RowKey => `chat_messages:${c.id}`),
+    ...d.calendar.map((c): RowKey => `calendar_items:${c.id}`),
   ];
 }
 
@@ -487,8 +558,18 @@ export const useStore = create<State>()(
           change((s) => ({ tasks: s.tasks.map((t) => (t.id === id ? { ...t, list: 'someday' as const } : t)) }), `tasks:${id}`),
 
         removeTask: (id) => {
-          const key: RowKey = `tasks:${id}`;
-          change((s) => ({ tasks: s.tasks.filter((t) => t.id !== id), deleted: { ...s.deleted, [key]: new Date().toISOString() } }), key);
+          // Its place on the calendar goes too.
+          const linked = get().calendar.filter((c) => c.taskId === id).map((c) => c.id);
+          const keys: RowKey[] = [`tasks:${id}`, ...linked.map((c): RowKey => `calendar_items:${c}`)];
+          const now = new Date().toISOString();
+          change(
+            (s) => ({
+              tasks: s.tasks.filter((t) => t.id !== id),
+              calendar: s.calendar.filter((c) => !linked.includes(c.id)),
+              deleted: { ...s.deleted, ...Object.fromEntries(keys.map((k) => [k, now])) },
+            }),
+            ...keys,
+          );
         },
         clearOldDemo: () => {
           const taskIds = findOldDemo(get().tasks);
@@ -553,11 +634,121 @@ export const useStore = create<State>()(
           return result;
         },
 
+        applyRows: (rows, undo = false) => {
+          const now = new Date().toISOString();
+          const before = get();
+          const keys: RowKey[] = [];
+          const deleted = { ...before.deleted };
+          let { tasks, calendar, day, points } = before;
+          let pointsChanged = false;
+          const gone = (key: RowKey) => {
+            keys.push(key);
+            deleted[key] = now;
+          };
+          // '' = "not deleted after all": sync.ts takes the delete mark off on the server.
+          const kept = (key: RowKey, wasGone: boolean) => {
+            keys.push(key);
+            if (undo && wasGone) deleted[key] = '';
+            else delete deleted[key];
+          };
+          for (const r of rows) {
+            if (r.table === 'day') {
+              day = r.after;
+            } else if (r.table === 'calendar_items') {
+              const had = calendar.some((c) => c.id === r.id);
+              calendar = calendar.filter((c) => c.id !== r.id);
+              if (r.after) {
+                calendar = [...calendar, r.after];
+                kept(`calendar_items:${r.id}`, !had);
+              } else if (had) gone(`calendar_items:${r.id}`);
+            } else {
+              const old = tasks.find((t) => t.id === r.id);
+              tasks = tasks.filter((t) => t.id !== r.id);
+              if (r.after) {
+                const next = r.after;
+                tasks = [...tasks, next];
+                kept(`tasks:${r.id}`, !old);
+                for (const st of next.steps) {
+                  const same = old?.steps.find((o) => o.id === st.id);
+                  if (!same || same.title !== st.title || same.done !== st.done) kept(`steps:${st.id}`, !same);
+                }
+                for (const st of old?.steps ?? []) if (!next.steps.some((n) => n.id === st.id)) gone(`steps:${st.id}`);
+                // Same points as ticking the task yourself, and as undoing it.
+                if (old && !old.doneAt && next.doneAt) {
+                  const p = { ...point(POINTS.task, 'task', r.id), createdAt: next.doneAt };
+                  points = [...points, p];
+                  keys.push(`points_log:${p.id}`);
+                  pointsChanged = true;
+                } else if (old?.doneAt && !next.doneAt) {
+                  const p = [...points].reverse().find((x) => x.reason === 'task' && x.refId === r.id && !x.deletedAt);
+                  if (p) {
+                    points = points.map((x) => (x.id === p.id ? { ...x, deletedAt: now } : x));
+                    keys.push(`points_log:${p.id}`);
+                    pointsChanged = true;
+                  }
+                }
+              } else if (old) gone(`tasks:${r.id}`);
+            }
+          }
+          tasks = [...tasks].sort((a, b) => a.sortOrder - b.sortOrder);
+          change(() => ({ tasks, calendar, day, points, deleted }), ...keys, ...(pointsChanged ? [PROFILE_KEY] : []));
+        },
+        putCard: (messageId, card) =>
+          set((s) => {
+            // Newest last; keep only the newest cards. The chat itself keeps its words.
+            const others = Object.entries(s.cards).filter(([id]) => id !== messageId);
+            return { cards: Object.fromEntries([...others, [messageId, card]].slice(-MAX_CARDS)) };
+          }),
+        saveReminder: (r) => set((s) => ({ reminders: s.reminders.some((x) => x.id === r.id) ? s.reminders.map((x) => (x.id === r.id ? r : x)) : [...s.reminders, r] })),
+        removeReminder: (id) => {
+          const keep = <T>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).filter(([k]) => !k.startsWith(`${id}|`)));
+          set((s) => ({ reminders: s.reminders.filter((x) => x.id !== id), ticks: keep(s.ticks), laters: keep(s.laters) }));
+        },
+        tickReminder: (key, done) =>
+          set((s) => {
+            // Only the last 60 days are kept.
+            const from = new Date(Date.now() - 60 * 86_400_000).toISOString();
+            const ticks = Object.fromEntries(Object.entries(s.ticks).filter(([k, at]) => k !== key && at > from));
+            if (done) ticks[key] = new Date().toISOString();
+            const laters = Object.fromEntries(Object.entries(s.laters).filter(([k, until]) => k !== key && until > Date.now()));
+            return { ticks, laters };
+          }),
+        laterReminder: (key) => set((s) => ({ laters: { ...s.laters, [key]: Date.now() + 30 * 60_000 } })),
+        dropCard: (messageId) => set((s) => ({ cards: Object.fromEntries(Object.entries(s.cards).filter(([id]) => id !== messageId)) })),
+        removeSession: (id) => {
+          const key: RowKey = `focus_sessions:${id}`;
+          const now = new Date().toISOString();
+          const p = get().points.find((x) => x.reason === 'focus' && x.refId === id && !x.deletedAt);
+          change(
+            (s) => ({
+              sessions: s.sessions.filter((x) => x.id !== id),
+              points: s.points.map((x) => (p && x.id === p.id ? { ...x, deletedAt: now } : x)),
+              deleted: { ...s.deleted, [key]: now },
+            }),
+            key,
+            ...(p ? [`points_log:${p.id}` as RowKey, PROFILE_KEY] : []),
+          );
+        },
+
         registerOpen: () => {
           const now = new Date();
+          const today = dayKey(now);
+          const newDay = !get().lastOpenAt || dayKey(get().lastOpenAt!) !== today;
           const away = isAway(get().lastOpenAt, now);
           // After time away, old open Today tasks quietly move to Someday.
           const moved = away ? get().tasks.filter((t) => t.list === 'today' && !t.doneAt) : [];
+          // First open of the day: tasks planned for today come to Today, as long as there is room.
+          if (newDay) {
+            const due = new Set(get().calendar.filter((c) => (c.kind === 'task' || c.kind === 'main') && c.date === today).map((c) => c.taskId));
+            const room = MAX_TODAY - (away ? 0 : selectOpenToday(get()).length);
+            const come = get().tasks.filter((t) => !t.doneAt && t.list === 'someday' && due.has(t.id)).slice(0, Math.max(0, room));
+            if (come.length) {
+              change(
+                (s) => ({ tasks: s.tasks.map((t) => (come.some((c) => c.id === t.id) ? { ...t, list: 'today' as const } : t)) }),
+                ...come.map((t): RowKey => `tasks:${t.id}`),
+              );
+            }
+          }
           set((s) => ({
             lastOpenAt: now.toISOString(),
             justMoved: moved.map((t) => t.id),
@@ -597,7 +788,7 @@ export const useStore = create<State>()(
 
         applyIncoming: (rows, cursors) =>
           set((s) => {
-            let { tasks, thoughts, points, sessions, moods, chat, name, nameAsked, guideSeen, avatarUrl, nudges } = s;
+            let { tasks, thoughts, points, sessions, moods, chat, calendar, name, nameAsked, guideSeen, avatarUrl, nudges } = s;
             const isDirty = (key: string) => key in s.dirty;
             for (const inc of rows) {
               const key = `${inc.table}:${inc.table === 'profiles' ? 'me' : inc.row.id}`;
@@ -654,6 +845,12 @@ export const useStore = create<State>()(
                   if (!inc.deleted) chat = [...chat, r].sort((a, b) => a.createdAt.localeCompare(b.createdAt)).slice(-MAX_CHAT);
                   break;
                 }
+                case 'calendar_items': {
+                  const r = inc.row;
+                  calendar = calendar.filter((x) => x.id !== r.id);
+                  if (!inc.deleted) calendar = [...calendar, r];
+                  break;
+                }
                 case 'profiles': {
                   // A name saved in your account is your real one (even "Manel", the old example name).
                   if (inc.row.name) {
@@ -668,7 +865,7 @@ export const useStore = create<State>()(
               }
             }
             tasks = [...tasks].sort((a, b) => a.sortOrder - b.sortOrder);
-            const next = { tasks, thoughts, points, sessions, moods, chat, name, nameAsked, guideSeen, avatarUrl, nudges, cursors: { ...s.cursors, ...cursors } };
+            const next = { tasks, thoughts, points, sessions, moods, chat, calendar, name, nameAsked, guideSeen, avatarUrl, nudges, cursors: { ...s.cursors, ...cursors } };
             return { ...next, ...derive({ ...s, ...next }) };
           }),
 
@@ -711,6 +908,13 @@ export const useStore = create<State>()(
         sessions: s.sessions,
         moods: s.moods,
         chat: s.chat,
+        calendar: s.calendar,
+        day: s.day,
+        cards: s.cards,
+        reminders: s.reminders,
+        ticks: s.ticks,
+        laters: s.laters,
+        deadlineReminders: s.deadlineReminders,
         oldGoodDays: s.oldGoodDays,
         touched: s.touched,
         ownerId: s.ownerId,
@@ -789,6 +993,13 @@ function migrateFromPhase1(old: Phase1Data): Data {
     sessions,
     moods: [],
     chat: [],
+    calendar: [],
+    day: null,
+    cards: {},
+    reminders: [],
+    ticks: {},
+    laters: {},
+    deadlineReminders: true,
     oldGoodDays: old.goodDays ?? [],
     touched: true,
     ...EMPTY_SYNC,
@@ -804,6 +1015,9 @@ type TaskData = Pick<State, 'tasks'>;
 export const selectSomeday = (s: TaskData) => s.tasks.filter((t) => t.list === 'someday' && !t.doneAt);
 export const selectOpenToday = (s: TaskData) => s.tasks.filter((t) => t.list === 'today' && !t.doneAt);
 export const selectDoneToday = (s: TaskData) => s.tasks.filter((t) => t.doneAt && dayKey(t.doneAt) === dayKey());
+
+/** Today's wake-up time and energy (yesterday's never counts). */
+export const selectDay = (s: Pick<State, 'day'>): DayLog => (s.day?.date === dayKey() ? s.day : { date: dayKey(), wake: null, energy: null });
 
 /** The profile photo (a data URI), kept apart so the big image is not rewritten on every task change. */
 type Profile = { photo: string | null; setPhoto: (photo: string | null) => void };

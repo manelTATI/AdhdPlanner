@@ -63,6 +63,9 @@ export default function RootLayout() {
               <Stack.Screen name="login" options={{ animation: 'fade' }} />
               <Stack.Screen name="settings" />
               <Stack.Screen name="add-task" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
+              <Stack.Screen name="calendar-item" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
+              <Stack.Screen name="reminder" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
+              <Stack.Screen name="review-plan" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
               <Stack.Screen name="welcome-guide" options={{ animation: 'fade' }} />
               <Stack.Screen name="welcome-back" options={{ animation: 'fade' }} />
               <Stack.Screen name="pause" options={{ animation: 'fade' }} />

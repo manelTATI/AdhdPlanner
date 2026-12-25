@@ -1,5 +1,6 @@
 {
   "buildCommand": "npx expo export -p web",
   "outputDirectory": "dist",
+  "functions": { "api/chat.ts": { "maxDuration": 60 } },
   "rewrites": [{ "source": "/((?!api/).*)", "destination": "/index.html" }]
 }

@@ -1,12 +1,13 @@
 // One open task on Today: check circle, emoji + title, tag chip, step bar, "⏱ 2 min".
 // Tap the circle: pop + light haptic + 10 points, then it slides into the Done list.
-// Tap the card: steps sheet. Tap "⏱ 2 min": Focus in 2-minute mode.
+// Tap the card: its 25-minute pomodoro starts. 🍅 = pomodoros done. Tap "Steps": steps sheet. Tap "⏱ 2 min": Focus in 2-minute mode.
 import { router } from 'expo-router';
 import { Check } from '@/components/icons';
 import { useEffect } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 
+import { PomoCount } from '@/components/StartPomo';
 import { ProgressBar } from '@/components/ui';
 import { TAGS, type Task } from '@/data/store';
 import { colors, font, radius } from '@/theme';
@@ -16,11 +17,13 @@ type Props = {
   /** The task is being finished: pop and fill the circle. */
   finishing: boolean;
   onCheck: () => void;
-  onOpen: () => void;
+  /** Start its pomodoro. */
+  onStart: () => void;
+  onOpenSteps: () => void;
   onLongPress: () => void;
 };
 
-export function TaskCard({ task, finishing, onCheck, onOpen, onLongPress }: Props) {
+export function TaskCard({ task, finishing, onCheck, onStart, onOpenSteps, onLongPress }: Props) {
   const reduceMotion = useReducedMotion();
   const pop = useSharedValue(1);
   const popStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
@@ -34,10 +37,10 @@ export function TaskCard({ task, finishing, onCheck, onOpen, onLongPress }: Prop
 
   return (
     <Pressable
-      onPress={onOpen}
+      onPress={onStart}
       onLongPress={onLongPress}
       accessibilityRole="button"
-      accessibilityLabel={`${task.title}. Open steps`}
+      accessibilityLabel={`${task.title}. Start a pomodoro`}
       accessibilityHint="Hold to move it to Someday"
       style={({ pressed }) => [styles.card, pressed && { opacity: 0.92 }]}
     >
@@ -62,16 +65,17 @@ export function TaskCard({ task, finishing, onCheck, onOpen, onLongPress }: Prop
           <Text style={[styles.tag, { color: tag.color }]}>{tag.label}</Text>
         </View>
         <View style={styles.bottomRow}>
-          {task.steps.length > 0 ? (
-            <>
-              <ProgressBar kind="step" value={doneSteps / task.steps.length} style={styles.bar} />
-              <Text style={styles.steps}>
-                {doneSteps}/{task.steps.length} steps
-              </Text>
-            </>
-          ) : (
-            <View style={styles.bar} />
-          )}
+          <PomoCount taskId={task.id} />
+          {task.steps.length > 0 ? <ProgressBar kind="step" value={doneSteps / task.steps.length} style={styles.bar} /> : <View style={styles.bar} />}
+          <Pressable
+            onPress={onOpenSteps}
+            accessibilityRole="button"
+            accessibilityLabel={`Steps of ${task.title}`}
+            hitSlop={7}
+            style={({ pressed }) => [styles.twoMin, pressed && { opacity: 0.8 }]}
+          >
+            <Text style={styles.twoMinText}>Steps{task.steps.length > 0 ? ` ${doneSteps}/${task.steps.length}` : ''}</Text>
+          </Pressable>
           <Pressable
             onPress={() => router.navigate({ pathname: '/focus', params: { taskId: task.id, mode: '2' } })}
             accessibilityRole="button"
@@ -126,7 +130,6 @@ const styles = StyleSheet.create({
   },
   bottomRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   bar: { flex: 1 },
-  steps: { fontFamily: font[700], fontSize: 12, color: colors.textMuted },
   twoMin: {
     height: 30,
     paddingHorizontal: 10,

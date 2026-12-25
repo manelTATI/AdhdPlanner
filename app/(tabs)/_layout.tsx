@@ -5,6 +5,7 @@ import { View } from "react-native";
 import { MiniPlayer } from "@/components/MiniPlayer";
 import { MenuEdgeSwipe, SideMenu } from "@/components/SideMenu";
 import { TabBar } from "@/components/TabBar";
+import { TimerWidget } from "@/components/TimerWidget";
 import { useAuth } from "@/data/auth";
 import { isAway, useStore } from "@/data/store";
 import { useSyncStatus } from "@/data/sync";
@@ -61,11 +62,15 @@ export default function TabsLayout() {
         <Tabs.Screen name="focus" options={{ title: "Focus" }} />
         <Tabs.Screen name="relax" options={{ title: "Relax" }} />
         <Tabs.Screen name="me" options={{ title: "Me" }} />
+        {/* Opens from the side menu and the Calendar row on Today. */}
+        <Tabs.Screen name="calendar" options={{ title: "Calendar", href: null }} />
         {/* Opens from the side menu and the bell on Today; not in the tab bar. */}
         <Tabs.Screen name="nudges" options={{ title: "Mochi's nudges", href: null }} />
       </Tabs>
       {/* The lofi mini player floats above the tab bar on every tab. */}
       <MiniPlayer />
+      {/* While the timer runs, it floats above the mini player (not on Focus itself). */}
+      <TimerWidget />
       {/* Swipe right from the left edge, or tap ☰ on Today, to open the side menu. */}
       <MenuEdgeSwipe />
       <SideMenu />
