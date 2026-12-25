@@ -11,13 +11,13 @@ type BottomTabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tab
 
 const ICONS: Record<string, LucideIcon> = { index: ListChecks, 'brain-dump': Lightbulb, focus: Timer, relax: Leaf, me: User };
 
-/** Height of the tab bar, including the home-indicator space. The mini player sits 10 px above it. */
-export const tabBarHeight = (insetBottom: number) => 84 + Math.max(0, insetBottom - 10);
+/** Height of the tab bar, including the home-indicator space: 84 on a notched iPhone, like Apple's own. The mini player sits on it. */
+export const tabBarHeight = (insetBottom: number) => 62 + Math.max(0, insetBottom - 12);
 
 export function TabBar({ state, descriptors, emitter, navigateToTab }: BottomTabBarProps) {
   const insets = useSafeInsets();
   return (
-    <View style={[styles.bar, { height: tabBarHeight(insets.bottom), paddingBottom: Math.max(10, insets.bottom) }]}>
+    <View style={[styles.bar, { height: tabBarHeight(insets.bottom), paddingBottom: Math.max(4, insets.bottom - 6) }]}>
       {state.routes.map((route, index) => {
         if (!ICONS[route.name]) return null; // hidden screens such as Nudges
         const active = state.index === index;
@@ -50,8 +50,6 @@ const styles = StyleSheet.create({
   bar: {
     flexDirection: 'row',
     backgroundColor: colors.bgDeep,
-    borderTopWidth: 1,
-    borderTopColor: colors.cardStrong,
   },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4, minHeight: 44 },
   label: { fontSize: 12 },
