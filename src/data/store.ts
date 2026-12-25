@@ -290,6 +290,10 @@ type Actions = {
 
 export type State = Data & Derived & Launch & Actions;
 
+/** Full 25-minute rounds done on a task. Rounds stopped early give points, but are not a whole pomodoro. */
+export const selectPomos = (taskId: string | null) => (s: Pick<Data, 'sessions'>) =>
+  taskId ? s.sessions.filter((x) => x.taskId === taskId && x.kind === '25' && x.minutes >= 25).length : 0;
+
 function derive(d: Pick<Data, 'points' | 'sessions' | 'oldGoodDays'>): Derived {
   const days = new Set(d.oldGoodDays);
   let score = 0;

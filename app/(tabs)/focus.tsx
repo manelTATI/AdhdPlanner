@@ -7,6 +7,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { TAB_SCROLL_BOTTOM } from '@/components/MiniPlayer';
 import { DistractingApps } from '@/components/DistractingApps';
 import { FocusTimer } from '@/components/FocusTimer';
+import { PomoCount } from '@/components/StartPomo';
 import { LeaveReminder } from '@/components/LeaveReminder';
 import { Chip, PrimaryButton, Screen, SecondaryButton, Sheet } from '@/components/ui';
 import { listApps, useDistractions } from '@/data/distractions';
@@ -141,6 +142,7 @@ export default function FocusScreen() {
             {task ? `${task.emoji} ${task.title}` : '✨ Just focusing'}
           </Text>
         </View>
+        {task && <PomoCount taskId={task.id} />}
         {!active && <Text style={styles.change}>Change</Text>}
       </Pressable>
 

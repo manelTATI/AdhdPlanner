@@ -15,6 +15,7 @@ import { HomeScreenCard } from '@/components/HomeScreenGuide';
 import { NameCard } from '@/components/NameCard';
 import { ProfilePhoto } from '@/components/ProfilePhoto';
 import { openMenu } from '@/components/SideMenu';
+import { PomoCount, useStartPomo } from '@/components/StartPomo';
 import { useStartSheet } from '@/components/StartSheet';
 import { StepsSheet } from '@/components/StepsSheet';
 import { TaskCard } from '@/components/TaskCard';
@@ -66,6 +67,7 @@ export default function TodayScreen() {
   const [movingId, setMovingId] = useState<string | null>(null);
   const [fullNote, setFullNote] = useState(false);
   const start = useStartSheet();
+  const pomo = useStartPomo();
 
   // Finish a task: the circle pops, then the card slides into Done today.
   const reduceMotion = useReducedMotion();
@@ -153,6 +155,7 @@ export default function TodayScreen() {
           main={main}
           finishing={!!main.task && finishing.includes(main.task.id)}
           onFinish={(id) => finish(id)}
+          onStart={pomo.start}
           onOpenSteps={setStepsFor}
           onSmallTask={start.open}
         />
@@ -230,7 +233,8 @@ export default function TodayScreen() {
               task={task}
               finishing={finishing.includes(task.id)}
               onCheck={() => finish(task.id)}
-              onOpen={() => setStepsFor(task.id)}
+              onStart={() => pomo.start(task.id)}
+              onOpenSteps={() => setStepsFor(task.id)}
               onLongPress={() => setMovingId(task.id)}
             />
           </Animated.View>
@@ -259,6 +263,7 @@ export default function TodayScreen() {
                 <Text style={styles.doneTitle} numberOfLines={1}>
                   {task.title}
                 </Text>
+                <PomoCount taskId={task.id} hideZero />
                 <Pressable
                   onPress={() => undoTask(task.id)}
                   accessibilityRole="button"
@@ -327,6 +332,7 @@ export default function TodayScreen() {
         <SecondaryButton title="Keep it on Today" onPress={() => setMovingId(null)} />
       </Sheet>
       {start.sheet}
+      {pomo.sheet}
     </Screen>
   );
 }

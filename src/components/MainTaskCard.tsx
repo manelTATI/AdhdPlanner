@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Check } from '@/components/icons';
+import { PomoCount } from '@/components/StartPomo';
 import { Card, PrimaryButton, SecondaryButton, Sheet } from '@/components/ui';
 import { useFocus } from '@/data/focus';
 import type { MainPick } from '@/data/mainTask';
@@ -16,11 +17,13 @@ type Props = {
   finishing: boolean;
   /** Tick the task (Today plays the animation and gives the points). */
   onFinish: (taskId: string) => void;
+  /** Start the pomodoro of the task. */
+  onStart: (taskId: string | null) => void;
   onOpenSteps: (taskId: string) => void;
   onSmallTask: () => void;
 };
 
-export function MainTaskCard({ main, finishing, onFinish, onOpenSteps, onSmallTask }: Props) {
+export function MainTaskCard({ main, finishing, onFinish, onStart, onOpenSteps, onSmallTask }: Props) {
   const tasks = useStore((s) => s.tasks);
   const savedDay = useStore((s) => s.day);
   const day = selectDay({ day: savedDay });
@@ -31,14 +34,7 @@ export function MainTaskCard({ main, finishing, onFinish, onOpenSteps, onSmallTa
   const rest = (on: boolean) => useStore.setState({ day: { ...day, date: dayKey(), rest: on } });
   const start = () => {
     setNote(null);
-    if (!focusOn) {
-      const id = acceptMain();
-      const f = useFocus.getState();
-      if (f.mode !== 'idle') f.backToIdle();
-      f.pickTask(id);
-      f.start(25);
-    }
-    router.navigate('/focus');
+    onStart(acceptMain());
   };
   const notToday = () => {
     if (!main.task) acceptMain(); // an idea such as "Revise Physics" becomes a task first
@@ -89,17 +85,19 @@ export function MainTaskCard({ main, finishing, onFinish, onOpenSteps, onSmallTa
             {finishing && <Check size={18} color={colors.bg} strokeWidth={3} />}
           </Pressable>
         )}
-        <Pressable onPress={() => task && onOpenSteps(task.id)} disabled={!task} accessibilityRole="button" accessibilityLabel={`${main.title}. Open steps`} style={styles.flex}>
+        <Pressable onPress={start} accessibilityRole="button" accessibilityLabel={`${main.title}. Start a pomodoro`} style={styles.flex}>
           <Text style={styles.title}>{main.title}</Text>
           <Text style={styles.soft}>{main.why}</Text>
         </Pressable>
+        {task && <PomoCount taskId={task.id} />}
       </View>
       <Text style={styles.step}>
         <Text style={styles.bold}>First: </Text>
         {step}
       </Text>
-      <PrimaryButton title={focusOn ? 'Go to the timer' : 'Start'} onPress={start} accessibilityLabel={focusOn ? 'Go to the timer' : `Start ${main.title}`} />
+      <PrimaryButton title={focusOn ? 'Go to the timer' : 'Start'} onPress={focusOn ? () => router.navigate('/focus') : start} accessibilityLabel={focusOn ? 'Go to the timer' : `Start ${main.title}`} />
       <View style={styles.links}>
+        {task && <Link title="Steps" onPress={() => onOpenSteps(task.id)} />}
         {others.length > 0 && <Link title="Change" onPress={() => setPicking(true)} />}
         <Link title="Not today" onPress={notToday} />
       </View>
