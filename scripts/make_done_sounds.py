@@ -46,10 +46,11 @@ def room(x, wet=0.18):
 
 SOUNDS = {
     "break-over": song(3.2, [(0, tone(76, 3, BELL), 1), (0.45, tone(72, 2.7, BELL), 0.9)]),
-    "round-done": song(2.6, [(at, tone(n, 1.8, CHIME), 1) for at, n in ((0, 72), (0.13, 76), (0.26, 79), (0.52, 84), (0.52, 79), (0.52, 76))]),
+    # Ring ring! Two quick trills of a small bell, three times.
+    "round-done": song(6.4, [(call * 2 + burst * 0.62 + i * 0.06, tone(84 if i % 2 else 88, 0.7, CHIME), 1) for call in range(3) for burst in range(2) for i in range(7)]),
 }
 
 for name, x in SOUNDS.items():
     x = room(x)
     x[-6000:] *= np.linspace(1, 0, 6000)
-    wavfile.write(os.path.join(sys.argv[1], name + ".wav"), SR, (x / np.abs(x).max() * 0.7 * 32767).astype(np.int16))
+    wavfile.write(os.path.join(sys.argv[1], name + ".wav"), SR, (x / np.abs(x).max() * 0.9 * 32767).astype(np.int16))

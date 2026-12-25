@@ -11,7 +11,7 @@ const CHANNEL = 'nudges';
 const LOUD = 'reminders';
 export const LATER_ACTION = 'later';
 export const GO_ACTION = 'go';
-export type NotifyResponse = { kind: NotifyItem['kind']; action: 'later' | 'go' | 'open' };
+export type NotifyResponse = { kind: NotifyItem['kind']; action: 'later' | 'go' | 'open'; to?: NotifyItem['to'] };
 
 let ready: Promise<void> | null = null;
 
@@ -19,7 +19,11 @@ let ready: Promise<void> | null = null;
 export function setUpNotifications() {
   ready ??= (async () => {
     Notifications.setNotificationHandler({
-      handleNotification: async (n) => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: n.request.content.data?.kind === 'reminder', shouldSetBadge: false }),
+      handleNotification: async (n) => {
+        const kind = n.request.content.data?.kind;
+        const show = kind !== 'timer'; // the app is open: it rings by itself (focusSounds.ts)
+        return { shouldShowBanner: show, shouldShowList: show, shouldPlaySound: kind === 'reminder', shouldSetBadge: false };
+      },
     });
     if (Platform.OS === 'android') {
       await Notifications.setNotificationChannelAsync(CHANNEL, {
@@ -76,9 +80,9 @@ export async function scheduleNudges(items: NotifyItem[]) {
   await setUpNotifications();
   await Notifications.cancelAllScheduledNotificationsAsync();
   for (const n of items) {
-    if (n.kind === 'reminder') {
+    if (n.kind === 'reminder' || n.kind === 'timer') {
       await Notifications.scheduleNotificationAsync({
-        content: { title: n.title, body: n.body, data: { kind: n.kind }, sound: true, interruptionLevel: 'active' },
+        content: { title: n.title, body: n.body, data: { kind: n.kind, to: n.to }, sound: true, interruptionLevel: 'active' },
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: n.at, channelId: LOUD },
       });
       continue;
@@ -97,6 +101,9 @@ export async function scheduleNudges(items: NotifyItem[]) {
   }
 }
 
+/** Only for the browser: a phone gets the end of the timer planned ahead. */
+export function showNow(_n: NotifyItem) {}
+
 export async function cancelNudges() {
   try {
     await Notifications.cancelAllScheduledNotificationsAsync();
@@ -109,12 +116,12 @@ const handled = new Set<string>();
 
 function toResponse(r: Notifications.NotificationResponse | null | undefined): NotifyResponse | null {
   const kind = r?.notification.request.content.data?.kind as NotifyItem['kind'] | undefined;
-  if (!r || !kind || (kind !== 'reminder' && !(kind in NUDGES))) return null;
+  if (!r || !kind || (kind !== 'reminder' && kind !== 'timer' && !(kind in NUDGES))) return null;
   const key = `${r.notification.request.identifier}:${r.actionIdentifier}`;
   if (handled.has(key)) return null; // the listener and the "last response" can both report one tap
   handled.add(key);
   const action = r.actionIdentifier === LATER_ACTION ? 'later' : r.actionIdentifier === GO_ACTION ? 'go' : 'open';
-  return { kind, action };
+  return { kind, action, to: r.notification.request.content.data?.to as NotifyItem['to'] };
 }
 
 /** Taps on a nudge (also the one that opened the app). Returns a stop function. */

@@ -4,6 +4,7 @@ import { router, usePathname } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ExternalLink, Music, Pause, Play } from '@/components/icons';
+import { workLabel } from '@/data/calendar';
 import { focusDuration, formatClock, MIN, timeLeft, useClock, useFocus } from '@/data/focus';
 import { usePlayer } from '@/data/player';
 import { useStore } from '@/data/store';
@@ -20,7 +21,7 @@ export function TimerRow() {
   const music = usePlayer((s) => s.playing);
   const f = useFocus();
   const now = useClock((c) => c.now);
-  const title = useStore((s) => s.tasks.find((t) => t.id === f.taskId)?.title);
+  const title = useStore((s) => workLabel(s, f.taskId, f.itemId));
   const left = timeLeft(f, now);
   const total = f.mode === 'break' ? f.breakMin * MIN : focusDuration(f.kind);
   const onBreak = f.mode === 'break';

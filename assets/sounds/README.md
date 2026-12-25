@@ -7,7 +7,7 @@ so it is our own work and free to use. It is released under CC0.
 - Piano, made with `scripts/make_music.py`: `morning-light.m4a`, `sleepy-snow.m4a`, `rainy-window.m4a`
 - Lofi, made with `scripts/make_music.py`: `night-study.m4a`, `warm-tea.m4a`, `cat-nap.m4a`
 - Fast jazz (swing), made with `scripts/make_music.py`: `quick-steps.m4a`, `busy-bee.m4a`
-- Focus timer, made with `scripts/make_done_sounds.py`: `round-done.m4a` (end of a round), `break-over.m4a` (end of the break)
+- Focus timer, made with `scripts/make_done_sounds.py`: `round-done.m4a` ("ring ring": end of a round, and reminders), `break-over.m4a` (end of the break)
 
 ## Mozart
 

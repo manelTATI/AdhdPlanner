@@ -1,9 +1,11 @@
-// "Now": reminders whose time has come. They stay at the top of Today until you tick them.
+// "Now": reminders whose time has come (they stay until you tick them) and what is on in your calendar (until it ends).
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Card } from '@/components/ui';
-import { dueNow, REMINDER_KINDS, type Slot } from '@/data/reminderRules';
+import { canStart, entries, toggleEntry, workOf } from '@/data/calendar';
+import { useFocus } from '@/data/focus';
+import { dueNow, entriesNow, REMINDER_KINDS, type Slot } from '@/data/reminderRules';
 import { useStore } from '@/data/store';
 import { stepTick } from '@/lib/feedback';
 import { useMinute } from '@/lib/useMinute';
@@ -11,7 +13,7 @@ import { colors, font, radius } from '@/theme';
 
 const LATE_MS = 60 * 60_000;
 
-export function DueCard() {
+export function DueCard({ onStart }: { onStart: (taskId: string | null, itemId: string | null) => void }) {
   const now = useMinute();
   const reminders = useStore((s) => s.reminders);
   const ticks = useStore((s) => s.ticks);
@@ -20,12 +22,19 @@ export function DueCard() {
   const later = useStore((s) => s.laterReminder);
   const [last, setLast] = useState<Slot | null>(null);
   const due = dueNow({ reminders, ticks, laters }, now);
+  const tasks = useStore((s) => s.tasks);
+  const calendar = useStore((s) => s.calendar);
+  const f = useFocus();
+  const plan = entriesNow(entries({ tasks, calendar }), now).filter((i) => {
+    const [taskId, itemId] = workOf(i);
+    return f.mode === 'idle' || f.taskId !== taskId || f.itemId !== itemId; // already working on it
+  });
   const justDone = last && ticks[last.key] ? last : null;
-  if (!due.length && !justDone) return null;
+  if (!due.length && !plan.length && !justDone) return null;
 
   return (
     <Card big style={styles.card}>
-      <Text style={styles.label}>🔔 {due.length ? 'Now' : 'Done 💚'}</Text>
+      <Text style={styles.label}>🔔 {due.length || plan.length ? 'Now' : 'Done 💚'}</Text>
       {due.map((s) => {
         const r = s.reminder;
         const done = r.kind === 'medicine' ? 'Taken ✓' : 'Done ✓';
@@ -60,6 +69,36 @@ export function DueCard() {
           </View>
         );
       })}
+      {plan.map((i) => (
+        <View key={i.id} style={styles.item}>
+          <Text style={styles.title}>
+            {i.emoji} {i.title} <Text style={styles.time}>{i.start}</Text>
+          </Text>
+          {canStart(i) && (
+            <View style={styles.row}>
+              <Pressable
+                onPress={() => onStart(...workOf(i))}
+                accessibilityRole="button"
+                accessibilityLabel={`Start a pomodoro: ${i.title}`}
+                style={({ pressed }) => [styles.button, styles.done, pressed && { opacity: 0.85 }]}
+              >
+                <Text style={styles.doneText}>Start 🍅</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  stepTick();
+                  toggleEntry(i);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={`Done: ${i.title}`}
+                style={({ pressed }) => [styles.button, pressed && { opacity: 0.85 }]}
+              >
+                <Text style={styles.laterText}>Done ✓</Text>
+              </Pressable>
+            </View>
+          )}
+        </View>
+      ))}
       {justDone && (
         <View style={styles.undoRow}>
           <Text style={[styles.soft, styles.flex]} numberOfLines={1}>

@@ -5,30 +5,34 @@ import { useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
 
 import { PrimaryButton, SecondaryButton, Sheet } from '@/components/ui';
+import { workLabel } from '@/data/calendar';
 import { useFocus } from '@/data/focus';
 import { selectPomos, useStore } from '@/data/store';
 import { colors, font } from '@/theme';
 
-function begin(taskId: string | null) {
+type Work = { taskId: string | null; itemId: string | null };
+
+function begin({ taskId, itemId }: Work) {
   const f = useFocus.getState();
   if (f.mode === 'running' || f.mode === 'paused') f.stopEarly(); // the minutes done still count
-  f.pickTask(taskId);
+  f.pickTask(taskId, itemId);
   f.start(25);
   router.navigate('/focus');
 }
 
-/** Returns a function that starts the pomodoro of a task, and the "switch?" sheet to render once. */
+/** Returns a function that starts the pomodoro of a task (or of a calendar entry without one), and the "switch?" sheet to render once. */
 export function useStartPomo() {
-  const [next, setNext] = useState<string | null>(null);
-  const title = useStore((s) => s.tasks.find((t) => t.id === next)?.title);
-  const current = useStore((s) => s.tasks.find((t) => t.id === useFocus.getState().taskId)?.title);
+  const [next, setNext] = useState<Work | null>(null);
+  const title = useStore((s) => next && workLabel(s, next.taskId, next.itemId));
+  const going = useFocus();
+  const current = useStore((s) => workLabel(s, going.taskId, going.itemId));
 
-  const start = (taskId: string | null) => {
+  const start = (taskId: string | null, itemId: string | null = null) => {
     const f = useFocus.getState();
-    const going = f.mode === 'running' || f.mode === 'paused';
-    if (!going) return begin(taskId);
-    if (f.taskId === taskId || !taskId) return router.navigate('/focus');
-    setNext(taskId);
+    const work = { taskId, itemId };
+    if (f.mode !== 'running' && f.mode !== 'paused') return begin(work);
+    if ((f.taskId === taskId && f.itemId === itemId) || (!taskId && !itemId)) return router.navigate('/focus');
+    setNext(work);
   };
 
   const sheet = (
@@ -44,9 +48,8 @@ export function useStartPomo() {
       <SecondaryButton
         title={`Switch to ${title ?? 'the other task'}`}
         onPress={() => {
-          const id = next;
           setNext(null);
-          begin(id);
+          if (next) begin(next);
         }}
       />
     </Sheet>
