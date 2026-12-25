@@ -1,6 +1,7 @@
 // Saves what Mochi does. Small things happen right away and get an Undo button; deleting, or changing more
 // than 3 things, waits for your yes. The checks themselves are in mochiOps.ts and planRules.ts.
 import { formatClock, MIN, timeLeft, useFocus } from './focus';
+import { pickMain, placeMain } from './mainTask';
 import { interpret, reversed, stillThere, summarize, type Call, type Outcome, type Refs, type World } from './mochiOps';
 import { words, type Lang } from './mochiWords';
 import {
@@ -154,6 +155,35 @@ export function saveRows(cardId: string, rows: RowChange[], lines: string[]) {
 }
 
 export const saveDraftList = (cardId: string, items: DraftItem[]) => useStore.getState().putCard(cardId, { kind: 'review', items });
+
+/** Make a task today's main task (from the card on Today). It comes to Today when there is room. */
+export function chooseMain(taskId: string) {
+  const s = useStore.getState();
+  const t = s.tasks.find((x) => x.id === taskId);
+  if (!t) return;
+  const today = dayKey();
+  const { remove, add } = placeMain(s.calendar, t, today, today, newId());
+  const rows: RowChange[] = remove.map((i) => ({ table: 'calendar_items', id: i.id, before: i, after: null }));
+  rows.push({ table: 'calendar_items', id: add.id, before: null, after: add });
+  if (t.list === 'someday' && !t.doneAt && selectOpenToday(s).length < MAX_TODAY) rows.push({ table: 'tasks', id: t.id, before: t, after: { ...t, list: 'today' } });
+  s.applyRows(rows);
+}
+
+/** Keeps the suggestion as today's main task, and makes the task when it is only an idea ("Revise Physics"). */
+export function acceptMain(): string | null {
+  const s = useStore.getState();
+  const main = pickMain(s, dayKey());
+  if (!main) return null;
+  let id = main.task?.id ?? null;
+  if (!id) {
+    const list = selectOpenToday(s).length < MAX_TODAY ? 'today' : 'someday';
+    const r = s.addTask({ title: main.title, emoji: '📚', tag: 'study', steps: [], list });
+    if (!r.ok) return null;
+    id = r.id;
+  }
+  if (!main.chosen) chooseMain(id);
+  return id;
+}
 
 /** The next study block today, or the first open task. */
 export function nextStep(lang: Lang): string {

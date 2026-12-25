@@ -1,4 +1,4 @@
-// Calendar: today big, the next 7 days small, one colour per subject, and days left for exams.
+// Two views. Whole plan: every day in order with its main task. Today: today big, the next 7 days small, one colour per subject, and days left for exams.
 // "Fix my day" re-plans the study blocks with the app's own rules, so it works without AI.
 import { router } from 'expo-router';
 import { Check, Plus } from '@/components/icons';
@@ -9,6 +9,7 @@ import { TAB_SCROLL_BOTTOM } from '@/components/MiniPlayer';
 import { MochiCard } from '@/components/MochiCard';
 import { Card, Chip, Screen, SecondaryButton } from '@/components/ui';
 import { WhenField } from '@/components/WhenField';
+import { pickMain } from '@/data/mainTask';
 import { calendarView, daysLeft, KIND, type Entry } from '@/data/calendar';
 import { runCalls } from '@/data/mochi';
 import { dayName } from '@/data/mochiWords';
@@ -45,10 +46,13 @@ export default function CalendarScreen() {
   const day = selectDay({ day: savedDay });
   const applyRows = useStore((s) => s.applyRows);
   const [say, setSay] = useState<string | null>(null);
+  const [whole, setWhole] = useState(false);
 
   const today = dayKey();
   const view = calendarView({ tasks, calendar }, today);
-  const empty = view.today.length === 0 && view.anytime.length === 0;
+  const main = pickMain({ tasks, calendar }, today);
+  const anytime = view.anytime.filter((t) => t.id !== main?.task?.id);
+  const empty = !main && view.today.length === 0 && anytime.length === 0;
 
   const setDay = (patch: { wake?: string | null; energy?: Energy | null }) =>
     applyRows([{ table: 'day', id: 'day', before: day, after: { ...day, ...patch } }]);
@@ -72,22 +76,32 @@ export default function CalendarScreen() {
         </Pressable>
       </View>
 
+      <View style={styles.energy} accessibilityRole="tablist">
+        <Chip label="Today" selected={!whole} onPress={() => setWhole(false)} style={styles.energyChip} />
+        <Chip label="Whole plan" selected={whole} onPress={() => setWhole(true)} style={styles.energyChip} />
+      </View>
       <MochiCard id="calendar" closable />
+      <SecondaryButton title="Help me reschedule 🐾" onPress={() => router.navigate('/brain-dump')} accessibilityLabel="Help me reschedule, with Mochi" />
 
       {/* Today, big */}
-      <Card big style={styles.today}>
+      {!whole && <Card big style={styles.today}>
         <View style={styles.between}>
           <Text style={styles.todayTitle}>Today</Text>
           <Text style={styles.muted}>{dayName(today, 'en', true)}</Text>
         </View>
+        {main && (
+          <Text style={[styles.main, main.done && styles.done]}>
+            ⭐ {main.title}
+          </Text>
+        )}
         {view.today.map((i, n) => (
           <View key={i.id} style={styles.stack}>
             <BreakLine before={view.today[n - 1]} after={i} />
             <BigRow item={i} />
           </View>
         ))}
-        {view.anytime.length > 0 && <Text style={styles.label}>Any time today</Text>}
-        {view.anytime.map((t) => (
+        {anytime.length > 0 && <Text style={styles.label}>Any time today</Text>}
+        {anytime.map((t) => (
           <Text key={t.id} style={styles.anytime} numberOfLines={2}>
             {t.emoji} {t.title}
           </Text>
@@ -111,7 +125,7 @@ export default function CalendarScreen() {
             {say}
           </Text>
         )}
-      </Card>
+      </Card>}
 
       {/* Exams */}
       {view.exams.length > 0 && (
@@ -143,9 +157,27 @@ export default function CalendarScreen() {
         </>
       )}
 
+      {/* The whole plan, day by day */}
+      {whole && (
+        <Card style={styles.week}>
+          {view.whole.map((d) => (
+            <View key={d.date} style={styles.planDay}>
+              <Text style={styles.weekDayText}>{d.date === today ? 'Today' : dayName(d.date, 'en', true)}</Text>
+              {(d.main ?? (d.date === today ? main : null)) && (
+                <Text style={styles.planMain}>⭐ {d.main?.title ?? main?.title}</Text>
+              )}
+              {d.items.map((i) => (
+                <SmallRow key={i.id} item={i} />
+              ))}
+            </View>
+          ))}
+          {view.whole.length === 0 && <Text style={styles.soft}>No dates yet. Tap Add, or send Mochi a photo of your plan 🐾</Text>}
+        </Card>
+      )}
+
       {/* Next 7 days, small */}
-      <Text style={styles.section}>Next 7 days</Text>
-      <Card style={styles.week}>
+      {!whole && <Text style={styles.section}>Next 7 days</Text>}
+      {!whole && <Card style={styles.week}>
         {view.week.map((d) => (
           <View key={d.date} style={styles.weekRow}>
             <Pressable
@@ -165,9 +197,9 @@ export default function CalendarScreen() {
             </View>
           </View>
         ))}
-      </Card>
+      </Card>}
 
-      <SmallList title="Later" items={view.later} />
+      {!whole && <SmallList title="Later" items={view.later} />}
       <SmallList title="Still here, no rush 💚" items={view.earlier} />
     </Screen>
   );
@@ -303,6 +335,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
   },
   left: { fontFamily: font[800], fontSize: 15 },
+  main: { fontFamily: font[800], fontSize: 18, color: colors.text },
+  planDay: { gap: 2, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.line },
+  planMain: { fontFamily: font[800], fontSize: 16, color: colors.text, paddingVertical: 4 },
   week: { gap: 4, paddingVertical: 8 },
   weekRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   weekDay: { width: 78, minHeight: 32, justifyContent: 'center' },

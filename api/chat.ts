@@ -38,6 +38,8 @@ What you can do:
 - "date_text" is always the person's own words for the day, copied exactly ("tomorrow", "vendredi", "12 January"). Never change them into a date and never guess. No day given and one is needed: ask.
 - Times are 24-hour HH:MM.
 - Saying when they woke up and wanting the day fixed: replan_day. Exams can never be moved.
+- Each day has one main task; the rest is flexible. Making a task the main one: set_main.
+- Tired, behind, too much, "not today", or wanting to reschedule: use reschedule. lighter = keep only the main task today, tomorrow = move what is left of today, week = new places for missed and coming study blocks. The app picks the days, never you. If you can't tell which one, ask one short question.
 - A photo or a long text with several tasks or dates (timetable, homework list, exam plan): propose_plan with every line.
 - The app asks the person before anything is deleted, so just use delete_things.`;
 
@@ -68,6 +70,8 @@ export const TOOLS = [
   tool('add_to_calendar', 'Add an exam, an event or a study block.', { title: str(), kind: oneOf('exam', 'event', 'study'), subject: str(), date_text: DAY, start: str('HH:MM'), end: str('HH:MM'), ref: str('task this study block is for') }, ['title', 'kind', 'date_text']),
   tool('set_day', "Remember today's wake-up time or energy.", { wake: str('HH:MM'), energy: oneOf('low', 'okay', 'high') }),
   tool('replan_day', "Re-plan today's study blocks from when the person woke up.", { wake: str('HH:MM, only if they said it') }),
+  tool('set_main', 'Make a task the main task of a day (today if no day is said).', { ref: REF, date_text: DAY }, ['ref']),
+  tool('reschedule', 'Reschedule the plan. The app finds the new days and times.', { mode: oneOf('lighter', 'tomorrow', 'week') }, ['mode']),
   tool('focus_timer', 'Start or stop the focus timer.', { action: oneOf('start', 'stop'), minutes: { type: 'integer', enum: [2, 25] }, ref: str('task to focus on') }, ['action']),
   tool(
     'propose_plan',

@@ -37,6 +37,8 @@ export type Issue =
   | 'wake'
   | 'nothing'
   | 'nothingToPlan'
+  | 'stuck'
+  | 'planFine'
   | 'timerOn'
   | 'timerOff'
   | 'time';
@@ -67,6 +69,8 @@ const WORDS: Record<Lang, Words> = {
       wake: 'What time did you wake up?',
       nothing: 'I found nothing there to change 🐾',
       nothingToPlan: 'Your day is already fine as it is 💚',
+      stuck: 'Some blocks found no free spot, so I left them. Which one matters least?',
+      planFine: 'Your plan already works as it is 💚',
       timerOn: 'Your focus timer is already running 🌱',
       timerOff: 'The focus timer is not running right now.',
       time: 'I did not get the time. Something like 14:30?',
@@ -97,6 +101,8 @@ const WORDS: Record<Lang, Words> = {
       wake: 'Tu t’es réveillé·e à quelle heure ?',
       nothing: 'Je n’ai rien trouvé à changer là 🐾',
       nothingToPlan: 'Ta journée est déjà bien comme ça 💚',
+      stuck: 'Certains blocs n’ont pas trouvé de place, je les ai laissés. Lequel compte le moins ?',
+      planFine: 'Ton plan marche déjà comme ça 💚',
       timerOn: 'Ton minuteur tourne déjà 🌱',
       timerOff: 'Le minuteur ne tourne pas en ce moment.',
       time: 'Je n’ai pas compris l’heure. Par exemple 14:30 ?',
@@ -127,6 +133,8 @@ const WORDS: Record<Lang, Words> = {
       wake: 'متى استيقظت؟',
       nothing: 'لم أجد شيئًا لتغييره هنا 🐾',
       nothingToPlan: 'يومك جيد كما هو 💚',
+      stuck: 'بعض الجلسات لم تجد مكانًا فتركتها. أيها الأقل أهمية؟',
+      planFine: 'خطتك جيدة كما هي 💚',
       timerOn: 'مؤقت التركيز يعمل الآن 🌱',
       timerOff: 'مؤقت التركيز لا يعمل الآن.',
       time: 'لم أفهم الوقت. مثل 14:30؟',

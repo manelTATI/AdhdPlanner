@@ -3,6 +3,7 @@
 // Nothing is saved here: mochi.ts does that, right away with Undo, or after you say yes.
 // Pure functions, tested in scripts/test-mochi-ops.ts.
 import { guessEmoji, guessTag } from './mochiBrain';
+import { freeMainDay, pickMain, placeMain } from './mainTask';
 import { dayName, words, type Issue, type Lang } from './mochiWords';
 import {
   addDays,
@@ -17,6 +18,7 @@ import {
   readDate,
   readSpokenDate,
   replan,
+  reschedule,
   span,
   toMin,
   toTime,
@@ -73,7 +75,7 @@ export function summarize(w: World): { text: string; refs: Refs } {
   const someday = w.tasks.filter((x) => x.list === 'someday' && !x.doneAt && ok(x.title));
   const done = w.tasks.filter((x) => x.doneAt && localDay(x.doneAt) === w.today && ok(x.title));
   const items = w.calendar
-    .filter((i) => i.kind !== 'task' && i.date >= w.today && !isDone(i, w.tasks) && ok(titleOf(i, w.tasks)) && ok(i.subject))
+    .filter((i) => i.kind !== 'task' && i.kind !== 'main' && i.date >= w.today && !isDone(i, w.tasks) && ok(titleOf(i, w.tasks)) && ok(i.subject))
     .filter((i) => i.kind === 'exam' || daysBetween(w.today, i.date) <= 14)
     .sort((a, b) => a.date.localeCompare(b.date) || (a.start ?? '').localeCompare(b.start ?? ''))
     .slice(0, 20)
@@ -87,10 +89,15 @@ export function summarize(w: World): { text: string; refs: Refs } {
     w.timer.mode === 'running' || w.timer.mode === 'paused' || w.timer.mode === 'break'
       ? `${w.timer.mode}, ${w.timer.minutesLeft} min left${w.timer.title && ok(w.timer.title) ? ` on "${w.timer.title.slice(0, 60)}"` : ''}`
       : 'off';
+  const main = pickMain(w, w.today);
+  const mainRef = main?.task && Object.keys(refs).find((r) => refs[r] === main.task?.id);
+  const missed = w.calendar.filter((i) => i.kind === 'study' && i.date < w.today && !isDone(i, w.tasks)).length;
   const list = (a: string[]) => a.join('; ') || 'none';
   const text = [
     `Now: ${dayName(w.today, 'en', true)} ${w.today.slice(0, 4)} (${w.today}), ${toTime(w.now)}.`,
     `Woke up: ${w.day.wake ?? 'not said'}. Energy: ${w.day.energy ?? 'not said'}.`,
+    `Main task today: ${main && ok(main.title) ? `${mainRef ? `${mainRef} ` : ''}"${main.title.slice(0, 80)}" (${main.done ? 'done' : main.chosen ? 'chosen' : 'suggested by the app'})` : 'none'}.`,
+    `Study blocks waiting for a new day: ${missed}.`,
     `Tasks today: ${list(open.map(line))}.`,
     `Someday: ${list(someday.slice(0, 12).map(line))}.`,
     `Calendar: ${list(items)}.`,
@@ -112,7 +119,7 @@ export type Outcome =
   | { type: 'review'; items: DraftItem[] }
   | { type: 'changes'; ask: boolean; count: number; lines: string[]; rows: RowChange[]; focus: FocusChange | null; issues: Issue[] };
 
-const KIND_ICON: Record<PlanKind, string> = { exam: '🎓', event: '📌', study: '📖', task: '🗓️' };
+const KIND_ICON: Record<PlanKind, string> = { exam: '🎓', event: '📌', study: '📖', task: '🗓️', main: '⭐' };
 const TAGS: Tag[] = ['study', 'work', 'home', 'easy'];
 
 /** `said` = what the person wrote lately: a date only counts when its words are really in there. */
@@ -200,6 +207,11 @@ export function interpret(calls: Call[], refs: Refs, said: string[], lang: Lang,
     }
     return { ...i, start: toTime(at), end: toTime(at + len) };
   };
+  const setMain = (t: Task, date: string) => {
+    const { remove, add } = placeMain(allItems(), t, date, w.today, w.newId());
+    for (const i of remove) cal.delete(i.id);
+    cal.set(add.id, add);
+  };
   const overlapNote = (i: PlanItem) => {
     const p = checkItem(i, allItems().filter((o) => o.id !== i.id), w.today).find((x) => x.type === 'overlap');
     return p ? ` ⚠️ ${p.with}` : '';
@@ -284,6 +296,9 @@ export function interpret(calls: Call[], refs: Refs, said: string[], lang: Lang,
       const t = task(a.ref) ?? (i?.taskId ? tasks.get(i.taskId) : undefined);
       const now = new Date().toISOString();
       if (t && !t.doneAt) {
+        // The suggested main task counts as today's main task once it is done.
+        const main = pickMain({ tasks: allTasks(), calendar: allItems() }, w.today);
+        if (main?.task?.id === t.id && !main.chosen) setMain(t, w.today);
         // Its open steps are done too, without step points (like ticking the task yourself).
         tasks.set(t.id, { ...t, doneAt: now, steps: t.steps.map((s) => (s.done ? s : { ...s, done: true, doneAt: now, scored: true })) });
         lines.push(`✅ ${t.title}`);
@@ -371,6 +386,10 @@ export function interpret(calls: Call[], refs: Refs, said: string[], lang: Lang,
       const wake = isTime(a.wake) ? a.wake : day.wake;
       if (!wake) return no('wake');
       day = { ...day, date: w.today, wake };
+      const main = pickMain({ tasks: allTasks(), calendar: allItems() }, w.today);
+      // The suggestion can be an idea without a task yet ("Revise Physics"): then the first open task gets the block.
+      const wanted = main?.task ?? allTasks().find((t) => isOpenToday(t) && !isMedication(t.title));
+      const mainTask = wanted && !main?.done && !isMedication(wanted.title) ? wanted : null;
       const changed = replan({
         today: w.today,
         now: w.now,
@@ -378,7 +397,9 @@ export function interpret(calls: Call[], refs: Refs, said: string[], lang: Lang,
         energy: day.energy,
         // Finished tasks need no block any more; medication never gets a time from the app.
         items: allItems().filter((i) => !(i.kind === 'study' && !i.doneAt && isDone(i, allTasks()))),
-        tasks: allTasks().filter((t) => isOpenToday(t) && !isMedication(t.title)),
+        // Only the main task gets a new block: the rest of the day stays flexible.
+        tasks: mainTask ? [mainTask] : [],
+        mainTaskId: mainTask?.id ?? null,
         newItem: (t, start, end) => newItem({ kind: 'study', title: t.title, date: w.today, start, end, taskId: t.id }),
       });
       lines.push(`☀️ ${wake}`);
@@ -388,6 +409,47 @@ export function interpret(calls: Call[], refs: Refs, said: string[], lang: Lang,
         cal.set(i.id, sub && !i.subject ? { ...i, subject: sub.subject, color: sub.color } : i);
         lines.push(`📖 ${titleOf(i, allTasks())} → ${i.date === w.today ? `${i.start}–${i.end}` : when(i)}`);
       }
+    },
+
+    set_main: (a) => {
+      const i = item(a.ref);
+      const t = task(a.ref) ?? (i?.taskId ? tasks.get(i.taskId) : undefined);
+      if (!t || t.doneAt) return no('which');
+      const date = a.date_text ? dayFrom(a.date_text) : w.today;
+      if (!date) return;
+      setMain(t, date);
+      if (date === w.today && !isOpenToday(t) && hasRoom()) tasks.set(t.id, { ...t, list: 'today' });
+      lines.push(`⭐ ${t.title} → ${date === w.today ? W.today : dayName(date, lang)}`);
+    },
+
+    /** "Not today" on the card: only the main task waits for the next free day. */
+    move_main: () => {
+      const main = pickMain({ tasks: allTasks(), calendar: allItems() }, w.today);
+      if (!main?.task || main.done) return no('nothing');
+      const date = freeMainDay({ tasks: allTasks(), calendar: allItems() }, addDays(w.today, 1));
+      setMain(main.task, date);
+      lines.push(`⭐ ${main.title} → ${dayName(date, lang)}`);
+    },
+
+    reschedule: (a) => {
+      const mode = a.mode === 'lighter' || a.mode === 'tomorrow' ? a.mode : 'week';
+      const main = pickMain({ tasks: allTasks(), calendar: allItems() }, w.today);
+      if (mode === 'tomorrow' && main?.task && !main.done) run.move_main({});
+      const { changed, stuck } = reschedule({
+        mode,
+        today: w.today,
+        now: w.now,
+        wake: day.wake,
+        energy: day.energy,
+        items: allItems().filter((i) => !!i.doneAt || !isDone(i, allTasks())).filter((i) => !isMedication(titleOf(i, allTasks()))),
+        mainTaskId: main?.task?.id ?? null,
+      });
+      for (const i of changed) {
+        cal.set(i.id, i);
+        lines.push(`${KIND_ICON[i.kind]} ${titleOf(i, allTasks())} → ${when(i)}`);
+      }
+      if (stuck) no('stuck');
+      else if (!lines.length) no('planFine');
     },
 
     focus_timer: (a) => {
@@ -557,8 +619,11 @@ export function draftRows(drafts: DraftItem[], w: World): RowChange[] {
 
 // ---- Without AI -------------------------------------------------------------------------
 
-/** "I woke up at 11, fix my day" works even when the AI is away. */
+/** Rescheduling and "I woke up at 11, fix my day" work even when the AI is away. */
 export function localCalls(text: string): Call[] {
+  if (/lighter|too much today|all[eè]ge/i.test(text)) return [{ name: 'reschedule', args: { mode: 'lighter' } }];
+  if (/move (today|everything|it all) to tomorrow|not today|pas aujourd/i.test(text)) return [{ name: 'reschedule', args: { mode: 'tomorrow' } }];
+  if (/reschedul|replanifie|جدولة/i.test(text)) return [{ name: 'reschedule', args: { mode: 'week' } }];
   const m = /(?:woke|wake|got up|réveill|levée?|استيقظت|صحيت)[^\d]{0,25}(\d{1,2})(?:\s?[:h.]\s?(\d{2}))?\s*(am|pm)?/i.exec(text);
   if (!m) return [];
   let h = Number(m[1]);

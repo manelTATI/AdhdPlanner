@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 
 import { draftRows, interpret, localCalls, reversed, stillThere, summarize, toDrafts, wantsUndo, type Call, type World } from '../src/data/mochiOps';
-import type { PlanItem } from '../src/data/planRules';
+import { pickMain } from '../src/data/mainTask';
+import { checkItem, type PlanItem } from '../src/data/planRules';
 import type { RowChange, Task } from '../src/data/store';
 
 let n = 0;
@@ -77,11 +78,11 @@ o = run([call('add_to_calendar', { title: 'Chemistry', kind: 'study', date_text:
 assert.equal((o.rows[0].after as PlanItem).start, '10:35', 'moved after the other block and a break');
 assert.deepEqual(run([call('edit', { ref: 't99', title: 'x' })], ['x']).issues, ['which'], 'unknown name');
 
-// "I woke up at 11, fix my day": 2 blocks on a low-energy day, no question first, medication gets no time.
+// "I woke up at 11, fix my day": the main task gets a block, the rest stays flexible, medication gets no time.
 o = run([call('replan_day', { wake: '11:00' })], ['I woke up at 11, fix my day']);
 assert.equal(o.ask, false);
 const blocks = o.rows.filter((r) => r.table === 'calendar_items').map((r) => r.after as PlanItem);
-assert.deepEqual(blocks.map((b) => `${b.title} ${b.start}`), ['Math homework 11:30', 'Tidy my room 12:10']);
+assert.deepEqual(blocks.map((b) => `${b.title} ${b.start}`), ['Math homework 11:30']);
 assert.deepEqual(o.rows.find((r) => r.table === 'day')!.after, { date: '2026-12-25', wake: '11:00', energy: 'low' });
 assert.deepEqual(run([call('replan_day')], ['fix my day']).issues, ['wake'], 'asks the time instead of guessing');
 
@@ -133,7 +134,59 @@ assert.notEqual((made[0].after as PlanItem).color, (made[2].after as PlanItem).c
 assert.equal(interpret([call('propose_plan', { items: [{ title: 'X', kind: 'exam', date_text: '' }] })], {}, [], 'en', w).type, 'review');
 assert.equal(interpret([call('nonsense')], {}, [], 'en', w).type, 'none');
 
+// The main task of the day.
+const mw = world();
+const pick = (c: PlanItem[], t = mw.tasks) => pickMain({ tasks: t, calendar: c }, mw.today)!;
+assert.equal(pick([]).title, 'Math homework', 'nothing dated: first on the list');
+assert.equal(pick(mw.calendar).title, 'Revise Physics', 'an exam within 2 weeks comes first');
+assert.equal(pick([...mw.calendar, item('D', { kind: 'task', taskId: 'T-room', date: '2026-12-26' })]).why, 'For tomorrow');
+assert.equal(pick([item('M', { kind: 'main', taskId: 'T-later' }), ...mw.calendar]).title, 'Paint the shelf', 'your choice wins');
+assert.equal(pick([item('M', { kind: 'main', taskId: 'T-room', date: '2026-12-24' })]).why, 'Still here from last time, no rush');
+assert.equal(pickMain({ tasks: [task('p', 'Take Concerta 36 mg')], calendar: [] }, mw.today), null, 'never medication');
+assert.equal(pickMain({ tasks: [], calendar: [] }, mw.today), null, 'an empty day');
+o = run([call('set_main', { ref: ref('T-room'), date_text: 'tomorrow' })], ['tidy my room is my main task tomorrow']);
+assert.deepEqual([o.ask, (o.rows[0].after as PlanItem).kind, (o.rows[0].after as PlanItem).date], [false, 'main', '2026-12-26']);
+// Finishing the suggested one makes it the day's main task, so no new one is pushed.
+const noExam = world({ calendar: [] });
+o = run([call('complete', { ref: 't1' })], ['done'], noExam);
+assert.ok(o.rows.some((r) => r.table === 'calendar_items' && r.after?.kind === 'main'));
+o = run([call('reschedule', { mode: 'tomorrow' })], ['not today'], noExam);
+assert.equal((o.rows[0].after as PlanItem).date, '2026-12-26');
+
+// Rescheduling: missed blocks get new places before the exam; exams and coming deadlines never move.
+const busy = world({
+  tasks: [task('T1', 'Essay')],
+  calendar: [
+    item('E', { kind: 'exam', subject: 'Physics', date: '2026-12-28', start: '09:00' }),
+    item('D', { kind: 'task', taskId: 'T1', date: '2026-12-29' }),
+    item('M1', { kind: 'study', subject: 'Physics', date: '2026-12-22', start: '10:00', end: '10:45' }),
+    item('M2', { kind: 'study', subject: 'Physics', date: '2026-12-23', start: '10:00', end: '10:25' }),
+    item('M3', { kind: 'study', title: 'Essay', taskId: 'T1', date: '2026-12-24', start: '15:00', end: '15:25' }),
+  ],
+});
+o = run([call('reschedule', { mode: 'week' })], ['reschedule my week'], busy);
+const placedNow = busy.calendar.map((i) => (o.rows.find((r) => r.id === i.id)?.after as PlanItem) ?? i);
+const by = (id: string) => placedNow.find((i) => i.id === id)!;
+assert.deepEqual([by('E').date, by('D').date], ['2026-12-28', '2026-12-29']);
+for (const id of ['M1', 'M2']) assert.ok(by(id).date >= busy.today && by(id).date < '2026-12-28', id);
+assert.ok(by('M3').date >= busy.today && by('M3').date <= '2026-12-29');
+for (const id of ['M1', 'M2', 'M3']) assert.deepEqual(checkItem(by(id), placedNow.filter((i) => i.id !== id), busy.today), [], id);
+assert.equal(o.ask, false, '3 changes: right away, with Undo');
+// Lighter: only the block of the main task stays today.
+const heavy = world({
+  tasks: [task('T1', 'Essay'), task('T2', 'Tidy')],
+  calendar: [
+    item('MM', { kind: 'main', taskId: 'T1' }),
+    item('S1', { kind: 'study', taskId: 'T1', start: '14:00', end: '14:25' }),
+    item('S2', { kind: 'study', taskId: 'T2', start: '15:00', end: '15:25' }),
+  ],
+});
+o = run([call('reschedule', { mode: 'lighter' })], ['too much'], heavy);
+assert.deepEqual(o.rows.map((r) => [r.id, (r.after as PlanItem).date]), [['S2', '2026-12-26']]);
+assert.deepEqual(run([call('reschedule', { mode: 'week' })], ['x'], world({ tasks: [], calendar: [] })).issues, ['planFine']);
+
 // Without AI.
+assert.deepEqual(['Make today lighter', 'Move today to tomorrow', 'Reschedule my week'].map((q) => localCalls(q)[0].args.mode), ['lighter', 'tomorrow', 'week']);
 assert.deepEqual(localCalls('I woke up at 11, fix my day'), [call('replan_day', { wake: '11:00' })]);
 assert.deepEqual(localCalls('je me suis réveillée à 10h30, refais ma journée'), [call('replan_day', { wake: '10:30' })]);
 assert.deepEqual(localCalls('buy milk at 11'), []);

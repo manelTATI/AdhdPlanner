@@ -31,6 +31,8 @@ import { pickImage } from '@/lib/pickImage';
 import { colors, font, radius, space } from '@/theme';
 
 const DARK = colors.bg; // dark text on yellow
+/** One tap sends these to Mochi. They also work without AI (localCalls in mochiOps.ts). */
+const QUICK = ['Make today lighter', 'Move today to tomorrow', 'Reschedule my week'];
 
 /** Enter sends, also in a box with several lines. On web, only a key handler can do that and keep the cursor there. */
 const enterSends = Platform.OS === 'web' ? {} : keepFocusOnSubmit;
@@ -153,6 +155,15 @@ function Talk() {
         {!busy && notice && <Bubble role="mochi" text={notice} />}
       </ScrollView>
 
+      {!draft && !photo && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.quick} contentContainerStyle={styles.quickRow} keyboardShouldPersistTaps="handled">
+          {QUICK.map((q) => (
+            <Pressable key={q} onPress={() => sendChat(q)} disabled={busy} accessibilityRole="button" style={({ pressed }) => [styles.quickPill, (pressed || busy) && { opacity: 0.6 }]}>
+              <Text style={styles.quickText}>{q}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      )}
       {photo && (
         <View style={styles.photoRow}>
           <Image source={{ uri: photo }} style={styles.photo} accessibilityLabel="Photo to send" />
@@ -422,6 +433,10 @@ const styles = StyleSheet.create({
   ideaAdded: { backgroundColor: 'rgba(123,211,137,0.18)' },
   ideaButtonText: { fontFamily: font[800], fontSize: 13, color: DARK },
   ideaAddedText: { color: colors.green },
+  quick: { flexGrow: 0 },
+  quickRow: { gap: 8 },
+  quickPill: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 14, borderRadius: radius.pill, borderWidth: 2, borderColor: colors.line, backgroundColor: 'rgba(11,33,24,0.92)' },
+  quickText: { fontFamily: font[700], fontSize: 14, color: colors.text },
   inputBar: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   input: {
     flex: 1,

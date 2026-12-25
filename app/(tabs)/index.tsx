@@ -8,7 +8,9 @@ import { useShallow } from 'zustand/react/shallow';
 
 import { calendarHint } from '@/data/calendar';
 import { TAB_SCROLL_BOTTOM } from '@/components/MiniPlayer';
+import { MainTaskCard } from '@/components/MainTaskCard';
 import { MochiAvatar } from '@/components/MochiAvatar';
+import { MochiCard } from '@/components/MochiCard';
 import { HomeScreenCard } from '@/components/HomeScreenGuide';
 import { NameCard } from '@/components/NameCard';
 import { ProfilePhoto } from '@/components/ProfilePhoto';
@@ -17,9 +19,11 @@ import { useStartSheet } from '@/components/StartSheet';
 import { StepsSheet } from '@/components/StepsSheet';
 import { TaskCard } from '@/components/TaskCard';
 import { Card, PrimaryButton, ProgressBar, Screen, SecondaryButton, Sheet } from '@/components/ui';
+import { pickMain } from '@/data/mainTask';
+import { acceptMain } from '@/data/mochi';
 import { useHasNewNudge } from '@/data/nudges';
 import { toggleSomeday, useSomedayUi } from '@/data/somedayUi';
-import { MAX_TODAY, selectDoneToday, selectName, selectOpenToday, selectSomeday, useStore } from '@/data/store';
+import { dayKey, MAX_TODAY, selectDoneToday, selectName, selectOpenToday, selectSomeday, useStore } from '@/data/store';
 import { stepTick } from '@/lib/feedback';
 import { colors, font, radius, space } from '@/theme';
 
@@ -49,6 +53,13 @@ export default function TodayScreen() {
   const hasNewNudge = useHasNewNudge();
   const undoTask = useStore((s) => s.undoTask);
   const hint = useStore(calendarHint);
+  const tasks = useStore((s) => s.tasks);
+  const calendar = useStore((s) => s.calendar);
+  const main = pickMain({ tasks, calendar }, dayKey());
+  // One clear thing first: the others wait, folded, until you want them.
+  const others = open.filter((t) => t.id !== main?.task?.id);
+  const [showOthers, setShowOthers] = useState(false);
+  const unfolded = showOthers || !main;
 
   const [stepsFor, setStepsFor] = useState<string | null>(null);
   const [showDone, setShowDone] = useState(false);
@@ -66,6 +77,7 @@ export default function TodayScreen() {
       stepTick();
       setTimeout(
         () => {
+          if (id === main?.task?.id && !main.chosen) acceptMain(); // it was today's main task
           completeTask(id);
           setFinishing((ids) => ids.filter((x) => x !== id));
         },
@@ -135,6 +147,18 @@ export default function TodayScreen() {
       <NameCard />
       <HomeScreenCard />
 
+      {main && (
+        <MainTaskCard
+          key={dayKey()}
+          main={main}
+          finishing={!!main.task && finishing.includes(main.task.id)}
+          onFinish={(id) => finish(id)}
+          onOpenSteps={setStepsFor}
+          onSmallTask={start.open}
+        />
+      )}
+      <MochiCard id="today" closable />
+
       {/* 2. Today card */}
       <Card big style={styles.todayCard}>
         <View style={styles.rowBetween}>
@@ -165,7 +189,7 @@ export default function TodayScreen() {
         </Text>
         <ChevronRight size={18} color={colors.textMuted} strokeWidth={2.4} />
       </Pressable>
-      {open.length > 0 && (
+      {open.length > 0 && !main && (
         <Pressable
           onPress={start.open}
           accessibilityRole="button"
@@ -178,7 +202,14 @@ export default function TodayScreen() {
 
       {/* 3. My tasks */}
       <View style={styles.rowBetween}>
-        <Text style={styles.section}>My tasks</Text>
+        {main && others.length > 0 ? (
+          <Pressable onPress={() => setShowOthers((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: showOthers }} style={styles.fold}>
+            <Text style={styles.section}>Later today ({others.length})</Text>
+            <Text style={styles.doneToggle}>{showOthers ? 'hide' : 'tap to see'}</Text>
+          </Pressable>
+        ) : (
+          <Text style={styles.section}>{main ? 'Nothing else today 🌱' : 'My tasks'}</Text>
+        )}
         <Pressable
           onPress={() => router.push('/add-task')}
           accessibilityRole="button"
@@ -193,7 +224,7 @@ export default function TodayScreen() {
 
       {/* 4. Task cards */}
       <View style={styles.list}>
-        {open.map((task) => (
+        {(unfolded ? others : []).map((task) => (
           <Animated.View key={task.id} entering={FadeIn.duration(200)} exiting={FadeOutRight.duration(250)} layout={LinearTransition.duration(250)}>
             <TaskCard
               task={task}
@@ -378,6 +409,7 @@ const styles = StyleSheet.create({
   mochiLine: { flex: 1, fontFamily: font[400], fontSize: 14, color: colors.textSoft },
   mochiName: { fontFamily: font[800], color: colors.catOrange },
   section: { fontFamily: font[800], fontSize: 16, color: colors.text },
+  fold: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
   addPill: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -94,7 +94,7 @@ export type ChatMessage = {
 };
 
 /** Today's wake-up time and energy. Kept on this device; a new day starts empty. */
-export type DayLog = { date: string; wake: string | null; energy: Energy | null };
+export type DayLog = { date: string; wake: string | null; energy: Energy | null; /** "Stop for today" after the main task. */ rest?: boolean };
 
 /** One row before and after a change by Mochi or the calendar. Swap the two and you have Undo. */
 export type RowChange =
@@ -706,7 +706,7 @@ export const useStore = create<State>()(
           const moved = away ? get().tasks.filter((t) => t.list === 'today' && !t.doneAt) : [];
           // First open of the day: tasks planned for today come to Today, as long as there is room.
           if (newDay) {
-            const due = new Set(get().calendar.filter((c) => c.kind === 'task' && c.date === today).map((c) => c.taskId));
+            const due = new Set(get().calendar.filter((c) => (c.kind === 'task' || c.kind === 'main') && c.date === today).map((c) => c.taskId));
             const room = MAX_TODAY - (away ? 0 : selectOpenToday(get()).length);
             const come = get().tasks.filter((t) => !t.doneAt && t.list === 'someday' && due.has(t.id)).slice(0, Math.max(0, room));
             if (come.length) {

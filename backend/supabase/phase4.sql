@@ -2,11 +2,11 @@
 -- Run once in the Supabase SQL Editor, after schema.sql and phase3.sql.
 -- Safe to run again, and it never touches your existing tables or data.
 
--- 1) Calendar: exams, events, study blocks, and the day a task is for ---------------------
+-- 1) Calendar: exams, events, study blocks, the day a task is for, and the main task of a day ---------------------
 create table if not exists public.calendar_items (
   id          uuid primary key,
   user_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,
-  kind        text not null check (kind in ('exam', 'event', 'study', 'task')),
+  kind        text not null check (kind in ('exam', 'event', 'study', 'task', 'main')),
   title       text not null check (char_length(title) between 1 and 500),
   subject     text not null default '' check (char_length(subject) <= 60),
   color       int  not null default -1,                     -- one colour per subject; -1 = none
@@ -19,6 +19,10 @@ create table if not exists public.calendar_items (
   updated_at  timestamptz not null default now(),
   deleted_at  timestamptz
 );
+-- If you already ran an earlier version of this file: allow the main task of the day too.
+alter table public.calendar_items drop constraint if exists calendar_items_kind_check;
+alter table public.calendar_items add constraint calendar_items_kind_check
+  check (kind in ('exam', 'event', 'study', 'task', 'main'));
 create index if not exists calendar_items_user_updated_idx on public.calendar_items (user_id, updated_at);
 
 drop trigger if exists calendar_items_set_updated_at on public.calendar_items;

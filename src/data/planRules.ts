@@ -1,8 +1,8 @@
 // The calendar's rules: real dates, overlaps, breaks, and re-planning a day. Mochi's AI only suggests;
 // this code decides. Pure functions with no app imports, so they are easy to test (scripts/test-plan-rules.ts).
 
-export type PlanKind = 'exam' | 'event' | 'study' | 'task';
-/** One thing on the calendar. 'task' = the day a task is for (its title and done state come from the task). */
+export type PlanKind = 'exam' | 'event' | 'study' | 'task' | 'main';
+/** One thing on the calendar. 'main' = the one main task of a day. 'task' = the day a task is for (its title and done state come from the task). */
 export type PlanItem = {
   id: string;
   kind: PlanKind;
@@ -267,6 +267,8 @@ export type ReplanInput = {
   items: PlanItem[];
   /** Open Today tasks, in order, to make blocks for when there is room. */
   tasks: { id: string; title: string }[];
+  /** Its block comes first. */
+  mainTaskId?: string | null;
   newItem: (task: { id: string; title: string }, start: string, end: string) => PlanItem;
 };
 
@@ -274,16 +276,28 @@ export type ReplanInput = {
  * Fits today's study blocks after you woke up: at most 3, with breaks, around exams and events (which never move).
  * What does not fit goes to the next day with room. Returns only the blocks that are new or changed.
  */
-export function replan({ today, now, wake, energy, items, tasks, newItem }: ReplanInput): PlanItem[] {
+export function replan({ today, now, wake, energy, items, tasks, mainTaskId, newItem }: ReplanInput): PlanItem[] {
   const from = Math.max(toMin(wake) + WAKE_ROOM, now);
   const gap = energy === 'low' ? 15 : BREAK_MIN;
   const mine = items.filter((i) => i.date === today);
   const placed: PlanItem[] = mine.filter((i) => i.kind !== 'study' || i.doneAt);
-  const blocks = mine.filter((i) => i.kind === 'study' && !i.doneAt).sort((a, b) => (a.start ?? '99').localeCompare(b.start ?? '99'));
+  const notMain = (i: PlanItem) => Number(!mainTaskId || i.taskId !== mainTaskId);
+  const blocks = mine.filter((i) => i.kind === 'study' && !i.doneAt).sort((a, b) => notMain(a) - notMain(b) || (a.start ?? '99').localeCompare(b.start ?? '99'));
   let left = MAX_BLOCKS - placed.filter((i) => i.kind === 'study').length;
   const out: PlanItem[] = [];
   const later: PlanItem[] = [];
 
+  // The main task has no block yet: it goes before the others.
+  const main = tasks.find((t) => t.id === mainTaskId);
+  if (main && left > 0 && blocks.length && !blocks.some((b) => b.taskId === mainTaskId)) {
+    const at = findSlot(BLOCK_MIN, placed, from, gap);
+    if (at !== null) {
+      left--;
+      const next = newItem(main, toTime(at), toTime(at + BLOCK_MIN));
+      placed.push(next);
+      out.push(next);
+    }
+  }
   for (const b of blocks) {
     const s = span(b);
     const len = s ? s[1] - s[0] : BLOCK_MIN;
@@ -302,7 +316,7 @@ export function replan({ today, now, wake, energy, items, tasks, newItem }: Repl
   if (energy === 'low') left -= 1;
   for (const t of tasks) {
     if (left <= 0) break;
-    if (mine.some((i) => i.kind === 'study' && i.taskId === t.id)) continue;
+    if ([...mine, ...out].some((i) => i.kind === 'study' && i.taskId === t.id)) continue;
     const at = findSlot(BLOCK_MIN, placed, from, gap);
     if (at === null) break;
     left--;
@@ -328,4 +342,76 @@ export function replan({ today, now, wake, energy, items, tasks, newItem }: Repl
     }
   }
   return out;
+}
+
+// ---- Rescheduling -----------------------------------------------------------------------
+
+/** lighter = only the main task stays today; tomorrow = nothing more today; week = missed and coming blocks get new places. */
+export type RescheduleMode = 'lighter' | 'tomorrow' | 'week';
+export type RescheduleInput = {
+  mode: RescheduleMode;
+  today: string;
+  now: number;
+  wake: string | null;
+  energy: Energy | null;
+  /** Without what is already done, except done study blocks (they still count for the day). */
+  items: PlanItem[];
+  mainTaskId: string | null;
+};
+
+/**
+ * New places for study blocks: the emptiest day first, at most 3 a day with breaks, before the exam of that subject
+ * and not after the day its task is for. Exams, events and coming deadlines never move. A task whose day has
+ * passed gets a new day. `stuck` = how many found no place (they stay where they are).
+ */
+export function reschedule({ mode, today, now, wake, energy, items, mainTaskId }: RescheduleInput): { changed: PlanItem[]; stuck: number } {
+  const movable = items.filter((i) => {
+    if (i.doneAt) return false;
+    if (i.kind === 'task') return mode === 'week' && i.date < today;
+    if (i.kind !== 'study') return false;
+    if (mode === 'week') return i.date <= addDays(today, 7);
+    return i.date === today && !(mode === 'lighter' && mainTaskId !== null && i.taskId === mainTaskId);
+  });
+  const ids = new Set(movable.map((i) => i.id));
+  const placed = items.filter((i) => !ids.has(i.id));
+  const first = mode === 'week' ? 0 : 1;
+  const cap = energy === 'low' ? 2 : MAX_BLOCKS;
+
+  /** The last day that still helps: the day before the exam, or the day the task is for. */
+  const limit = (i: PlanItem) => {
+    const days = items
+      .filter((o) => (o.kind === 'exam' && o.date > today && i.subject && plain(o.subject) === plain(i.subject)) || (o.kind === 'task' && o.date >= today && i.taskId && o.taskId === i.taskId))
+      .map((o) => (o.kind === 'exam' ? addDays(o.date, -1) : o.date));
+    return [...days, addDays(today, 7)].sort()[0];
+  };
+  const order = [...movable].sort((a, b) => limit(a).localeCompare(limit(b)) || a.date.localeCompare(b.date) || (a.start ?? '99').localeCompare(b.start ?? '99'));
+
+  const changed: PlanItem[] = [];
+  let stuck = 0;
+  for (const i of order) {
+    const s = span(i);
+    const len = s ? s[1] - s[0] : BLOCK_MIN;
+    let best: { next: PlanItem; load: number } | null = null;
+    for (let d = first; d <= 7; d++) {
+      const date = addDays(today, d);
+      if (date > limit(i)) break;
+      const day = placed.filter((o) => o.date === date);
+      const load = day.filter((o) => o.kind === 'study' || o.kind === 'task').length;
+      if (best && load >= best.load) continue;
+      if (i.kind === 'task') {
+        best = { next: { ...i, date }, load };
+        continue;
+      }
+      // Low energy is about today only.
+      if (day.filter((o) => o.kind === 'study').length >= (d === 0 ? cap : MAX_BLOCKS)) continue;
+      const earliest = d === 0 ? Math.max(now, wake ? toMin(wake) + WAKE_ROOM : 0) : 0;
+      const at = findSlot(len, day, Math.max(earliest, s ? s[0] : 10 * 60)) ?? findSlot(len, day, Math.max(earliest, 10 * 60));
+      if (at !== null) best = { next: { ...i, date, start: toTime(at), end: toTime(at + len) }, load };
+    }
+    const next = best?.next ?? i;
+    if (!best) stuck++;
+    placed.push(next);
+    if (next.date !== i.date || next.start !== i.start || next.end !== i.end) changed.push(next);
+  }
+  return { changed: changed.sort((a, b) => a.date.localeCompare(b.date) || (a.start ?? '').localeCompare(b.start ?? '')), stuck };
 }
