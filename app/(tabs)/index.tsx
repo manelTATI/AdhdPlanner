@@ -1,11 +1,12 @@
 // Today (home tab): greeting, day progress with Mochi, up to 5 open tasks, Done today.
 import { router } from 'expo-router';
-import { Bell, Check, Plus, Star } from '@/components/icons';
+import { Bell, CalendarDays, Check, ChevronRight, Plus, Star } from '@/components/icons';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import Animated, { FadeIn, FadeOutRight, LinearTransition, useReducedMotion } from 'react-native-reanimated';
 import { useShallow } from 'zustand/react/shallow';
 
+import { calendarHint } from '@/data/calendar';
 import { TAB_SCROLL_BOTTOM } from '@/components/MiniPlayer';
 import { MochiAvatar } from '@/components/MochiAvatar';
 import { HomeScreenCard } from '@/components/HomeScreenGuide';
@@ -47,6 +48,7 @@ export default function TodayScreen() {
   const moveToSomeday = useStore((s) => s.moveToSomeday);
   const hasNewNudge = useHasNewNudge();
   const undoTask = useStore((s) => s.undoTask);
+  const hint = useStore(calendarHint);
 
   const [stepsFor, setStepsFor] = useState<string | null>(null);
   const [showDone, setShowDone] = useState(false);
@@ -150,6 +152,19 @@ export default function TodayScreen() {
           </Text>
         </View>
       </Card>
+      <Pressable
+        onPress={() => router.navigate('/calendar')}
+        accessibilityRole="button"
+        accessibilityLabel={`Calendar. ${hint}`}
+        style={({ pressed }) => [styles.calendarRow, pressed && { opacity: 0.85 }]}
+      >
+        <CalendarDays size={20} color={colors.text} strokeWidth={2.2} />
+        <Text style={styles.calendarText}>Calendar</Text>
+        <Text style={styles.calendarHint} numberOfLines={1}>
+          {hint}
+        </Text>
+        <ChevronRight size={18} color={colors.textMuted} strokeWidth={2.4} />
+      </Pressable>
       {open.length > 0 && (
         <Pressable
           onPress={start.open}
@@ -328,6 +343,20 @@ const styles = StyleSheet.create({
   },
   scoreText: { fontFamily: font[800], fontSize: 16, color: colors.yellow },
   todayCard: { gap: 12 },
+  calendarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: 48,
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    marginTop: -6,
+  },
+  calendarText: { fontFamily: font[800], fontSize: 15, color: colors.text },
+  calendarHint: { flex: 1, fontFamily: font[600], fontSize: 13, color: colors.textMuted, textAlign: 'right' },
   startPill: {
     flexDirection: 'row',
     alignItems: 'center',

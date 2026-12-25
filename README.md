@@ -29,6 +29,10 @@ Without keys in `.env`, the app simply stays on this device.
 4. **Project Settings → API** (or the **Connect** button): copy the **Project URL** and the
    **anon / publishable** key. Never the `service_role` / secret key.
 
+5. **Calendar and Mochi's daily limit**: run `backend/supabase/phase3.sql`, then `backend/supabase/phase4.sql`
+   the same way. They only add things; your data stays as it is. Until `phase4.sql` has run, the calendar
+   works but stays on each device.
+
 ### 2. `.env`
 Copy `.env.example` to `.env` and fill in the two values, then restart `npx expo start`.
 
@@ -37,6 +41,25 @@ Copy `.env.example` to `.env` and fill in the two values, then restart `npx expo
 npx expo start          # press w for the browser, or scan the QR code with Expo Go
 ```
 Your phone and laptop must be on the same Wi-Fi for Expo Go.
+
+## Mochi's AI
+Mochi uses **Cloudflare Workers AI** (`@cf/google/gemma-4-26b-a4b-it`). Only the server function `api/chat.ts`
+calls it; the app talks to that function through `src/lib/ai.ts`.
+- Set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` in **Vercel → Settings → Environment Variables**.
+  Never with the `EXPO_PUBLIC_` prefix, never in git.
+- You must be logged in. Each person has 40 messages a day (`DAILY_LIMIT` in `api/chat.ts`).
+- The AI only suggests. The app's own code (`src/data/mochiOps.ts`, `src/data/planRules.ts`) checks dates, overlaps
+  and exams, and asks you before deleting or changing more than 3 things.
+- Anything about medication is taken out before a message leaves the device (`src/data/private.ts`).
+  A photo can't be checked that way, so don't send photos of prescriptions.
+- Without AI (no key, limit reached, offline) everything else works, including **Fix my day** on the Calendar.
+
+Tests (no key or network needed):
+```bash
+node --no-warnings scripts/test-api-chat.ts
+node --no-warnings --import ./scripts/ts-imports.mjs scripts/test-mochi-ops.ts
+node --no-warnings --import ./scripts/ts-imports.mjs scripts/test-plan-rules.ts
+```
 
 ## Security rules (row-level security)
 Every table has 4 rules, all based on `user_id = auth.uid()` (the logged-in person):

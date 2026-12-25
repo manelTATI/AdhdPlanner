@@ -2,7 +2,7 @@
 import { router } from 'expo-router';
 import { ArrowUp, ImagePlus, X } from '@/components/icons';
 import { useEffect, useRef, useState } from 'react';
-import { Image, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance } from 'react-native';
+import { Image, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type ScrollViewInstance, type TextInputKeyPressEvent } from 'react-native';
 import Animated, {
   FadeIn,
   FadeInDown,
@@ -19,10 +19,11 @@ import { useSafeInsets } from '@/lib/safeArea';
 
 import { PLAYER_HEIGHT } from '@/components/MiniPlayer';
 import { MochiAvatar } from '@/components/MochiAvatar';
+import { MochiCard } from '@/components/MochiCard';
 import { MovingBackground } from '@/components/MovingBackground';
 import { tabBarHeight } from '@/components/TabBar';
 import { PrimaryButton } from '@/components/ui';
-import { sendChat, setChatNotice, useChatUi } from '@/data/chat';
+import { MAX_MESSAGE, sendChat, setChatNotice, useChatUi } from '@/data/chat';
 import { MAX_TEXT, selectName, useStore, type ChatMessage, type Thought } from '@/data/store';
 import { stepTick } from '@/lib/feedback';
 import { keepFocusOnSubmit } from '@/lib/keepFocus';
@@ -30,6 +31,11 @@ import { pickImage } from '@/lib/pickImage';
 import { colors, font, radius, space } from '@/theme';
 
 const DARK = colors.bg; // dark text on yellow
+
+/** Enter sends, also in a box with several lines. On web, only a key handler can do that and keep the cursor there. */
+const enterSends = Platform.OS === 'web' ? {} : keepFocusOnSubmit;
+/** Browsers draw their own ring around a box with several lines. */
+const noRing = Platform.OS === 'web' ? ({ outlineStyle: 'none', resize: 'none' } as object) : null;
 
 export default function BrainDumpScreen() {
   const insets = useSafeInsets();
@@ -104,11 +110,10 @@ function useKeyboardHeight() {
 function Talk() {
   const chat = useStore((s) => s.chat);
   const name = useStore(selectName);
-  const { typing, streaming, notice } = useChatUi();
+  const { typing: busy, notice } = useChatUi();
   const [draft, setDraft] = useState('');
   const [photo, setPhoto] = useState<string | null>(null);
   const scroll = useRef<ScrollViewInstance>(null);
-  const busy = typing || !!streaming;
   const canSend = (!!draft.trim() || !!photo) && !busy;
 
   const send = () => {
@@ -117,6 +122,13 @@ function Talk() {
       setDraft('');
       setPhoto(null);
     }
+  };
+  const onKey = (e: TextInputKeyPressEvent) => {
+    if (Platform.OS !== 'web') return;
+    const key = e as unknown as KeyboardEvent & { nativeEvent: KeyboardEvent };
+    if (key.nativeEvent.key !== 'Enter' || key.nativeEvent.shiftKey || key.nativeEvent.isComposing) return;
+    e.preventDefault();
+    send();
   };
   const addPhoto = async () => {
     const picked = await pickImage().catch(() => null);
@@ -137,8 +149,7 @@ function Talk() {
         {chat.map((m) => (
           <Message key={m.id} message={m} />
         ))}
-        {typing && <TypingDots />}
-        {!!streaming && <Bubble role="mochi" text={streaming} />}
+        {busy && <TypingDots />}
         {!busy && notice && <Bubble role="mochi" text={notice} />}
       </ScrollView>
 
@@ -161,14 +172,17 @@ function Talk() {
           <ImagePlus size={22} color={colors.yellow} strokeWidth={2.2} />
         </Pressable>
         <TextInput
-          style={styles.input}
+          style={[styles.input, noRing]}
           value={draft}
           onChangeText={setDraft}
           onSubmitEditing={send}
-          {...keepFocusOnSubmit}
+          onKeyPress={onKey}
+          {...enterSends}
           placeholder="Dump it here, messy is fine…"
           placeholderTextColor={colors.textMuted}
-          maxLength={MAX_TEXT}
+          maxLength={MAX_MESSAGE}
+          multiline // a pasted plan keeps its lines; Enter sends
+          numberOfLines={Math.min(4, draft.split('\n').reduce((n, l) => n + 1 + Math.floor(l.length / 26), 0))}
           returnKeyType="send"
           accessibilityLabel="Message to Mochi"
         />
@@ -191,6 +205,7 @@ function Message({ message }: { message: ChatMessage }) {
   return (
     <>
       <Bubble role={message.role} text={message.text} />
+      {message.role === 'mochi' && <MochiCard id={message.id} />}
       {message.ideas.map((idea, i) => (
         <Animated.View key={i} entering={FadeInDown.delay(120 * i).duration(250)} style={styles.ideaWrap}>
           <IdeaRow messageId={message.id} index={i} />
@@ -410,12 +425,14 @@ const styles = StyleSheet.create({
   inputBar: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   input: {
     flex: 1,
-    height: 48,
+    minHeight: 48,
+    maxHeight: 120,
     backgroundColor: 'rgba(11,33,24,0.92)',
     borderWidth: 2,
     borderColor: colors.line,
-    borderRadius: radius.pill,
+    borderRadius: 24,
     paddingHorizontal: 16,
+    paddingVertical: 11,
     fontFamily: font[600],
     fontSize: 15,
     color: colors.text,

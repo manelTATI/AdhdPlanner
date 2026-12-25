@@ -24,6 +24,10 @@ export const colors = {
   leafB: '#5DBB73',
   blue: '#8FC7FF',
 };
+/** Calendar: one colour per subject (yellow is left out: it is for wins and main buttons). */
+export const SUBJECT_COLORS = ['#C9B6FF', '#8FC7FF', '#F2A7C3', '#F2A65A', '#7BD389', '#6FD6CF', '#F08C7A', '#D8C9A3'];
+export const subjectColor = (n: number) => SUBJECT_COLORS[n] ?? colors.ringIdle;
+
 export const radius = { card: 18, bigCard: 22, button: 18, input: 16, pill: 999 };
 export const space = { screen: 20, gap: 18, cardPad: 14 };
 export const type = { title: 26, h2: 18, body: 16, small: 14, tiny: 12, timer: 40 };

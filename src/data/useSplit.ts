@@ -1,4 +1,4 @@
-// "Split it for me": Mochi's AI (Groq, through /api/chat) breaks the task into tiny steps.
+// "Split it for me": Mochi's AI (through src/lib/ai.ts) breaks the task into tiny steps.
 // If the AI can't answer, simple rules (mochiBrain.ts) give steps instead, so it always works.
 // Steps are handed out one by one so they fade in. Each new split of the same task gives a different version.
 import { useEffect, useRef, useState } from 'react';
