@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 import { goalsOf } from '../src/data/goals';
 import type { PlanItem } from '../src/data/planRules';
-import { calendarFile, dueNow, momentOf, planDeadlines, planReminders, slotsOn, weekOf, type Reminder } from '../src/data/reminderRules';
+import { calendarFile, dueNow, entriesNow, momentOf, planCalendar, planDeadlines, planReminders, slotsOn, weekOf, type Reminder } from '../src/data/reminderRules';
 import type { Task } from '../src/data/store';
 
 const today = '2026-12-25'; // a Friday
@@ -74,6 +74,27 @@ assert.deepEqual(d.map((r) => [hm(r.at), r.title]), [
   ['28 10:00', '🎓 Maths exam: today'],
 ]);
 assert.equal(hm(planDeadlines(goals, nine, () => true, '11:30')[0].at), '25 11:30', 'after quiet hours');
+
+// ---- Calendar entries ring at their own time ----
+const entry = (id: string, p: Partial<PlanItem>, done = false) => ({ ...item(id, p), emoji: '📖', done });
+const plan = [
+  entry('Maths', { start: '10:00', end: '10:25' }),
+  entry('Exam', { kind: 'exam', start: '14:00' }),
+  entry('Dentist', { kind: 'event', start: '09:10' }),
+  entry('Finished', { start: '11:00' }, true),
+  entry('No time', {}),
+  entry('Next month', { date: '2027-01-20', start: '10:00' }),
+  entry('c', { title: 'Take Concerta', kind: 'event', start: '20:00' }),
+];
+const calls = planCalendar(plan, nine, null);
+assert.deepEqual(calls.map((r) => hm(r.at)), ['25 09:10', '25 10:00', '25 13:00', '25 19:45'], 'event 15 min and exam 1 hour before; too late for that: at the start');
+assert.ok(!JSON.stringify(calls).includes('Concerta'));
+assert.deepEqual(planCalendar(plan, nine, at(today, '10:10')).map((r) => hm(r.at)), ['25 09:10', '25 10:11', '25 13:00', '25 19:45'], 'study waits for Focus');
+assert.deepEqual(entriesNow(plan, at(today, '10:05')).map((i) => i.id), ['Maths', 'Dentist']);
+assert.deepEqual(entriesNow(plan, at(today, '10:25')).map((i) => i.id), [], 'over: gone');
+const planFile = calendarFile([], [], nine, plan);
+assert.equal(planFile.match(/BEGIN:VEVENT/g)!.length, 5);
+assert.ok(planFile.includes('TRIGGER:-PT60M') && !planFile.includes('Concerta') && !planFile.includes('Finished'));
 
 // ---- Calendar file ----
 const ics = calendarFile([pill, { ...bins, title: 'Bins; paper, glass' }], goals, nine);

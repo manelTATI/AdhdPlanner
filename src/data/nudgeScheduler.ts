@@ -1,11 +1,11 @@
 // Keeps the nudge plan fresh: makes it again when tasks, settings, Focus or "Later" change and
 // when the app comes back, then hands the coming nudges to the phone (if you allowed it).
 import { router } from 'expo-router';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 import { useFocus } from '@/data/focus';
 import { cancelNudges, getPermission, listenToTaps, scheduleNudges, setUpNotifications, type NotifyResponse } from '@/data/notify';
-import { currentWins, makePlan, nudgeMessage, NUDGES, reminderItems, runNudgeAction, useNudges } from '@/data/nudges';
+import { currentWins, makePlan, nudgeMessage, NUDGES, reminderItems, runNudgeAction, timerItem, useNudges } from '@/data/nudges';
 import { useStore } from '@/data/store';
 
 let started = false;
@@ -15,10 +15,17 @@ async function run() {
   const plan = makePlan();
   useNudges.getState().setPlanned(plan);
   try {
-    if (useNudges.getState().permission !== 'granted') return await cancelNudges();
-    const wins = currentWins();
+    const web = Platform.OS === 'web';
     const now = Date.now();
+    if (useNudges.getState().permission !== 'granted') {
+      // The web app can still ring by itself while it is open.
+      if (web) return await scheduleNudges(reminderItems(now));
+      return await cancelNudges();
+    }
+    const wins = currentWins();
+    const timer = web ? null : timerItem(); // on web, focusSounds.ts rings and shows it
     await scheduleNudges([
+      ...(timer && timer.at > now ? [timer] : []),
       ...reminderItems(now),
       ...plan
         .filter((n) => n.at > now)
@@ -42,7 +49,7 @@ export async function refreshPermission() {
 function onTap(r: NotifyResponse) {
   // Give the screens a moment to be ready when the tap opened the app.
   setTimeout(() => {
-    if (r.kind === 'reminder') router.navigate('/');
+    if (r.kind === 'reminder' || r.kind === 'timer') router.navigate(r.to ?? '/');
     else if (r.action === 'later') useNudges.getState().later(r.kind);
     else if (r.action === 'go') runNudgeAction(r.kind);
     else router.navigate('/nudges');
@@ -71,7 +78,7 @@ export async function startNudges() {
     if (s.tasks !== prev.tasks || s.nudges !== prev.nudges || s.goodDays !== prev.goodDays || s.sessions !== prev.sessions || s.calendar !== prev.calendar || s.reminders !== prev.reminders || s.ticks !== prev.ticks || s.laters !== prev.laters || s.deadlineReminders !== prev.deadlineReminders) replanNudges();
   });
   useFocus.subscribe((s, prev) => {
-    if (s.mode !== prev.mode || s.endsAt !== prev.endsAt) replanNudges();
+    if (s.mode !== prev.mode || s.endsAt !== prev.endsAt || s.taskId !== prev.taskId || s.itemId !== prev.itemId) replanNudges();
   });
   useNudges.subscribe((s, prev) => {
     if (s.snoozedUntil !== prev.snoozedUntil || s.permission !== prev.permission) replanNudges();

@@ -1,16 +1,21 @@
-// Keeps the screen on while `active` (breathing or stretching without touching the phone).
+// Keeps the screen on while `active` (breathing, stretching, or a timer that must ring).
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
-import { useEffect } from 'react';
-
-const TAG = 'adhd-planner-relax';
+import { useEffect, useId } from 'react';
+import { AppState } from 'react-native';
 
 export function useAwake(active: boolean) {
+  const tag = useId(); // two screens can ask at the same time
   useEffect(() => {
     if (!active) return;
     // Some browsers say no (for example in low power mode). The exercise still works.
-    const on = activateKeepAwakeAsync(TAG).catch(() => {});
+    let on = activateKeepAwakeAsync(tag).catch(() => {});
+    // Browsers let go of the screen when you leave the page: ask again when you are back.
+    const back = AppState.addEventListener('change', (state) => {
+      if (state === 'active') on = activateKeepAwakeAsync(tag).catch(() => {});
+    });
     return () => {
-      void on.then(() => deactivateKeepAwake(TAG)).catch(() => {});
+      back.remove();
+      void on.then(() => deactivateKeepAwake(tag)).catch(() => {});
     };
-  }, [active]);
+  }, [active, tag]);
 }

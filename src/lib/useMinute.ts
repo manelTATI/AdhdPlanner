@@ -4,8 +4,16 @@ import { useEffect, useState } from 'react';
 export function useMinute() {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(id);
+    let id: ReturnType<typeof setTimeout>;
+    // On the whole and half minute, so a card is there when its reminder rings.
+    const next = () => {
+      id = setTimeout(() => {
+        setNow(Date.now());
+        next();
+      }, 30_050 - (Date.now() % 30_000));
+    };
+    next();
+    return () => clearTimeout(id);
   }, []);
   return now;
 }

@@ -1,8 +1,9 @@
 // Your own reminders (medicine, chores, anything) and deadline reminders: what is due, and when the phone should ring.
 // The app only repeats the times you typed; it never suggests a time or a dose.
 // Pure functions with no app imports (tested in scripts/test-reminders.ts).
+import type { Entry } from './calendar';
 import type { Goal } from './goals';
-import { addDays, isTime, toMin, weekday } from './planRules';
+import { addDays, isTime, span, toMin, weekday } from './planRules';
 import { isMedication } from './private';
 
 export type ReminderKind = 'medicine' | 'chore' | 'other';
@@ -99,6 +100,37 @@ export function planReminders({ reminders, ticks, laters }: ReminderData, now: n
     .slice(0, MAX_RINGS);
 }
 
+/** Minutes before the start: time to get to an exam or event. Study blocks and tasks ring at their own time. */
+const LEAD: Record<Entry['kind'], number> = { exam: 60, event: 15, study: 0, task: 0, main: 0 };
+/** When a calendar entry rings, or null when it has no time. */
+const callAt = (i: Entry) => (i.start && isTime(i.start) ? momentOf(i.date, i.start) - LEAD[i.kind] * MIN : null);
+
+/** Calendar entries that are on now (or about to start), until they end or are done. */
+export function entriesNow(items: Entry[], now: number): Entry[] {
+  return items.filter((i) => {
+    const at = callAt(i);
+    const s = span(i);
+    return at !== null && s !== null && !i.done && at <= now && now < momentOf(i.date, '00:00') + s[1] * MIN;
+  });
+}
+
+/** One ring for each calendar entry with a time, a week ahead. Study blocks and tasks wait for Focus to end; exams and events don't. */
+export function planCalendar(items: Entry[], now: number, focusUntil: number | null): Ring[] {
+  const out: Ring[] = [];
+  for (const i of items) {
+    let at = callAt(i);
+    if (at === null || i.done || at > now + 7 * DAY) continue;
+    const start = momentOf(i.date, i.start!);
+    if (at <= now) at = start; // added at the last moment
+    if (at <= now) continue;
+    const mine = i.kind === 'study' || i.kind === 'task';
+    if (mine && focusUntil && at < focusUntil) at = focusUntil + MIN;
+    const name = isMedication(i.title) ? '📅 Something on your plan' : `${i.emoji} ${i.title}`;
+    out.push(mine ? { at, title: name, body: 'It is time. Touch it to start your pomodoro 🍅' } : { at, title: `${name} at ${i.start}`, body: at < start ? 'Time to get ready 💚' : 'It starts now 💚' });
+  }
+  return out.sort((a, b) => a.at - b.at);
+}
+
 export const leftText = (days: number) => (days <= 0 ? 'today' : days === 1 ? 'tomorrow' : `${days} days left`);
 const goalName = (g: Goal) => (isMedication(g.title) ? 'Something on your plan' : g.title);
 
@@ -129,7 +161,7 @@ export function planDeadlines(goals: Goal[], now: number, inQuiet: (at: number) 
 const BYDAY = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
 const esc = (s: string) => Array.from(s).slice(0, 45).join('').replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\s+/g, ' ');
 
-export function calendarFile(reminders: Reminder[], goals: Goal[], now: number): string {
+export function calendarFile(reminders: Reminder[], goals: Goal[], now: number, items: Entry[] = []): string {
   const today = dateOf(now);
   const stamp = `${new Date(now).toISOString().slice(0, 19).replace(/[-:]/g, '')}Z`;
   const event = (uid: string, date: string, time: string, name: string, rule: string | null, alarms: string[]) => [
@@ -156,6 +188,10 @@ export function calendarFile(reminders: Reminder[], goals: Goal[], now: number):
       if (momentOf(date, DEADLINE_TIME) <= now) continue;
       lines.push(...event(`${g.id}-${before}`, date, DEADLINE_TIME, `${g.kind === 'exam' ? '🎓' : '📅'} ${goalName(g)}: ${leftText(before)}`, null, ['PT0M']));
     }
+  }
+  for (const i of items) {
+    if (!i.start || !isTime(i.start) || i.done || momentOf(i.date, i.start) <= now) continue;
+    lines.push(...event(i.id, i.date, i.start, isMedication(i.title) ? '📅 Something on your plan' : `${i.emoji} ${i.title}`, null, [LEAD[i.kind] ? `-PT${LEAD[i.kind]}M` : 'PT0M']));
   }
   return [...lines, 'END:VCALENDAR', ''].join('\r\n');
 }

@@ -12,14 +12,17 @@ import { useShallow } from 'zustand/react/shallow';
 
 import { useFocus } from '@/data/focus';
 import { inQuietHours, LATER_MS, planNudges, type NudgeKind, type PlannedNudge, type Wins } from '@/data/nudgePlan';
+import { entries } from '@/data/calendar';
 import { goalsOf } from '@/data/goals';
-import { dueNow, planDeadlines, planReminders } from '@/data/reminderRules';
+import { dueNow, planCalendar, planDeadlines, planReminders } from '@/data/reminderRules';
 import { dayKey, selectDoneToday, selectOpenToday, useStore } from '@/data/store';
 
 export * from '@/data/nudgePlan';
 
-/** What goes to the phone: one of Mochi's nudges, or your own reminder or deadline. */
-export type NotifyItem = { kind: NudgeKind | 'reminder'; at: number; title: string; body: string };
+/** What goes to the phone: one of Mochi's nudges, your own reminder, calendar entry or deadline, or the end of the timer. */
+export type NotifyItem = { kind: NudgeKind | 'reminder' | 'timer'; at: number; title: string; body: string; /** The page a tap opens. */ to?: '/' | '/calendar' | '/focus' };
+/** Phones keep about 60 planned notifications; the soonest go first. */
+const MAX_ITEMS = 50;
 
 export function currentWins(): Wins {
   const s = useStore.getState();
@@ -109,13 +112,31 @@ export function makePlan(now = Date.now()): PlannedNudge[] {
   return [...given, ...future];
 }
 
-/** Your own reminders and the deadlines, for the phone. "Off" for Mochi's nudges doesn't silence these. */
+/** Your own reminders, calendar entries and the deadlines, for the phone. "Off" for Mochi's nudges doesn't silence these. */
 export function reminderItems(now = Date.now()): NotifyItem[] {
   const s = useStore.getState();
   const f = useFocus.getState();
-  const mine = planReminders(s, now, f.mode === 'running' ? f.endsAt : null);
+  const focusUntil = f.mode === 'running' ? f.endsAt : null;
+  const mine = planReminders(s, now, focusUntil);
+  // What you are already working on doesn't ring.
+  const busy = (i: { id: string; taskId: string | null }) => focusUntil !== null && (i.id === f.itemId || (i.taskId !== null && i.taskId === f.taskId));
+  const plan = planCalendar(entries(s).filter((i) => !busy(i)), now, focusUntil);
   const deadlines = s.deadlineReminders ? planDeadlines(goalsOf(s, dayKey(new Date(now))), now, (at) => inQuietHours(at, s.nudges), s.nudges.quietEnd) : [];
-  return [...mine, ...deadlines].map((x) => ({ kind: 'reminder', ...x }));
+  return [
+    ...mine.map((x): NotifyItem => ({ kind: 'reminder', to: '/', ...x })),
+    ...[...plan, ...deadlines].map((x): NotifyItem => ({ kind: 'reminder', to: '/calendar', ...x })),
+  ]
+    .sort((a, b) => a.at - b.at)
+    .slice(0, MAX_ITEMS);
+}
+
+/** "Time is up", for when you are not looking at the app. */
+export function timerItem(): NotifyItem | null {
+  const f = useFocus.getState();
+  if (f.endsAt === null || (f.mode !== 'running' && f.mode !== 'break')) return null;
+  return f.mode === 'running'
+    ? { kind: 'timer', at: f.endsAt, title: '🔔 Ring ring! Time is up', body: f.kind === 25 ? 'You did it. Now take a break 🍵' : 'Nice, you started 🌱', to: '/focus' }
+    : { kind: 'timer', at: f.endsAt, title: '🍵 Break is over', body: 'Ready when you are. No rush.', to: '/focus' };
 }
 
 // ---- What the buttons do ----

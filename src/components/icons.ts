@@ -24,6 +24,7 @@ export { default as Minus } from 'lucide-react-native/icons/minus';
 export { default as Moon } from 'lucide-react-native/icons/moon';
 export { default as Music } from 'lucide-react-native/icons/music';
 export { default as Pause } from 'lucide-react-native/icons/pause';
+export { default as Pencil } from 'lucide-react-native/icons/pencil';
 export { default as PhoneOff } from 'lucide-react-native/icons/phone-off';
 export { default as Play } from 'lucide-react-native/icons/play';
 export { default as Plus } from 'lucide-react-native/icons/plus';

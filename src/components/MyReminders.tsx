@@ -5,8 +5,9 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Check } from '@/components/icons';
 import { Card, Chip, ProgressBar, SecondaryButton } from '@/components/ui';
+import { entries } from '@/data/calendar';
 import { goalsOf } from '@/data/goals';
-import { calendarFile, REMINDER_KINDS, slotsOn, weekOf, type Reminder, type ReminderKind } from '@/data/reminderRules';
+import { calendarFile, planCalendar, REMINDER_KINDS, slotsOn, weekOf, type Reminder, type ReminderKind } from '@/data/reminderRules';
 import { dayKey, useStore } from '@/data/store';
 import { stepTick } from '@/lib/feedback';
 import { needsCalendarFile, saveCalendar } from '@/lib/saveCalendar';
@@ -19,11 +20,12 @@ export function MyReminders({ now }: { now: number }) {
   const reminders = useStore((s) => s.reminders);
   const deadlines = useStore((s) => s.deadlineReminders);
   const hasGoals = useStore((s) => goalsOf(s, dayKey()).length > 0);
+  const hasPlan = useStore((s) => planCalendar(entries(s), now, null).length > 0);
   const [saved, setSaved] = useState(false);
 
   const toCalendar = async () => {
     const s = useStore.getState();
-    setSaved(await saveCalendar(calendarFile(s.reminders, s.deadlineReminders ? goalsOf(s, dayKey()) : [], Date.now())));
+    setSaved(await saveCalendar(calendarFile(s.reminders, s.deadlineReminders ? goalsOf(s, dayKey()) : [], Date.now(), entries(s))));
   };
 
   return (
@@ -48,10 +50,10 @@ export function MyReminders({ now }: { now: number }) {
           <Chip label="Off" selected={!deadlines} onPress={() => useStore.setState({ deadlineReminders: false })} style={styles.chip} />
         </View>
       </Card>
-      {needsCalendarFile && (reminders.length > 0 || (deadlines && hasGoals)) && (
+      {needsCalendarFile && (reminders.length > 0 || hasPlan || (deadlines && hasGoals)) && (
         <Card style={styles.card}>
           <Text style={styles.title}>Ring even when this app is closed 📅</Text>
-          <Text style={styles.soft}>Mochi can only ring while the app is open. Your phone&apos;s calendar can always ring. If you change a reminder, change it there too.</Text>
+          <Text style={styles.soft}>Mochi can only ring while the app is open. Your phone&apos;s calendar can always ring, for your reminders and your plan. If you change something, change it there too.</Text>
           <SecondaryButton title="Put them in my calendar" onPress={toCalendar} />
           {saved && (
             <Text style={styles.soft} accessibilityLiveRegion="polite">

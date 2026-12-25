@@ -1,23 +1,28 @@
 // Two views. Whole plan: every day in order with its main task. Today: today big, the next 7 days small, one colour per subject, and days left for exams.
 // "Fix my day" re-plans the study blocks with the app's own rules, so it works without AI.
 import { router } from 'expo-router';
-import { Check, Plus } from '@/components/icons';
+import { Check, Pencil, Plus } from '@/components/icons';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { TAB_SCROLL_BOTTOM } from '@/components/MiniPlayer';
 import { MochiCard } from '@/components/MochiCard';
+import { useStartPomo } from '@/components/StartPomo';
 import { Card, Chip, ProgressBar, Screen, SecondaryButton } from '@/components/ui';
 import { WhenField } from '@/components/WhenField';
 import { pickMain } from '@/data/mainTask';
-import { calendarView, KIND, type Entry } from '@/data/calendar';
+import { calendarView, canStart, entries, KIND, toggleEntry, workOf, type Entry } from '@/data/calendar';
 import { goalsOf, type Goal } from '@/data/goals';
-import { leftText } from '@/data/reminderRules';
+import { askPermission } from '@/data/notify';
+import { useNudges } from '@/data/nudges';
+import { leftText, planCalendar } from '@/data/reminderRules';
 import { runCalls } from '@/data/mochi';
 import { dayName } from '@/data/mochiWords';
 import { isTime, span, toMin, type Energy } from '@/data/planRules';
 import { dayKey, selectDay, useStore } from '@/data/store';
 import { stepTick } from '@/lib/feedback';
+import { needsCalendarFile } from '@/lib/saveCalendar';
+import { useMinute } from '@/lib/useMinute';
 import { colors, font, radius, space, subjectColor } from '@/theme';
 
 const ENERGY: { value: Energy; label: string }[] = [
@@ -28,18 +33,12 @@ const ENERGY: { value: Energy; label: string }[] = [
 
 const edit = (i: Entry) => router.push({ pathname: '/calendar-item', params: { id: i.id } });
 
-/** Done, or not done after all. An entry of a task ticks the task itself. */
 function toggleDone(i: Entry) {
-  const s = useStore.getState();
   if (!i.done) stepTick();
-  if (i.taskId && s.tasks.some((t) => t.id === i.taskId)) {
-    if (i.done) s.undoTask(i.taskId);
-    else s.completeTask(i.taskId);
-    return;
-  }
-  const before = s.calendar.find((c) => c.id === i.id);
-  if (before) s.applyRows([{ table: 'calendar_items', id: i.id, before, after: { ...before, doneAt: i.done ? null : new Date().toISOString() } }]);
+  toggleEntry(i);
 }
+
+type Start = (taskId: string | null, itemId?: string | null) => void;
 
 export default function CalendarScreen() {
   const tasks = useStore((s) => s.tasks);
@@ -50,7 +49,12 @@ export default function CalendarScreen() {
   const [say, setSay] = useState<string | null>(null);
   const [whole, setWhole] = useState(false);
 
+  const pomo = useStartPomo();
+  const now = useMinute();
+  const permission = useNudges((s) => s.permission);
+
   const today = dayKey();
+  const willRing = planCalendar(entries({ tasks, calendar }), now, null).length > 0;
   const view = calendarView({ tasks, calendar }, today);
   const sessions = useStore((s) => s.sessions);
   const goals = goalsOf({ tasks, calendar, sessions }, today);
@@ -87,6 +91,14 @@ export default function CalendarScreen() {
       <MochiCard id="calendar" closable />
       <SecondaryButton title="Help me reschedule 🐾" onPress={() => router.navigate('/brain-dump')} accessibilityLabel="Help me reschedule, with Mochi" />
 
+      {willRing && permission === 'unknown' && (
+        <SecondaryButton title="🔔 Ring me when it is time" onPress={async () => useNudges.getState().setPermission(await askPermission())} />
+      )}
+      {willRing && permission !== 'unknown' && needsCalendarFile && (
+        <SecondaryButton title="🔔 Ring even when this app is closed" onPress={() => router.navigate('/nudges')} />
+      )}
+      <Text style={styles.muted}>Touch a study block or a task to start its pomodoro 🍅</Text>
+
       {/* Today, big */}
       {!whole && <Card big style={styles.today}>
         <View style={styles.between}>
@@ -94,21 +106,29 @@ export default function CalendarScreen() {
           <Text style={styles.muted}>{dayName(today, 'en', true)}</Text>
         </View>
         {main && (
-          <Text style={[styles.main, main.done && styles.done]}>
-            ⭐ {main.title}
-          </Text>
+          <Pressable
+            onPress={() => pomo.start(main.task?.id ?? null)}
+            disabled={main.done}
+            accessibilityRole="button"
+            accessibilityLabel={`Start a pomodoro: ${main.title}`}
+            style={({ pressed }) => [styles.touch, pressed && { opacity: 0.85 }]}
+          >
+            <Text style={[styles.main, main.done && styles.done]}>⭐ {main.title}</Text>
+          </Pressable>
         )}
         {view.today.map((i, n) => (
           <View key={i.id} style={styles.stack}>
             <BreakLine before={view.today[n - 1]} after={i} />
-            <BigRow item={i} />
+            <BigRow item={i} start={pomo.start} />
           </View>
         ))}
         {anytime.length > 0 && <Text style={styles.label}>Any time today</Text>}
         {anytime.map((t) => (
-          <Text key={t.id} style={styles.anytime} numberOfLines={2}>
-            {t.emoji} {t.title}
-          </Text>
+          <Pressable key={t.id} onPress={() => pomo.start(t.id)} accessibilityRole="button" accessibilityLabel={`Start a pomodoro: ${t.title}`} style={({ pressed }) => [styles.touch, pressed && { opacity: 0.85 }]}>
+            <Text style={styles.anytime} numberOfLines={2}>
+              {t.emoji} {t.title}
+            </Text>
+          </Pressable>
         ))}
         {empty && <Text style={styles.soft}>Nothing planned. A free day counts too 🌱</Text>}
 
@@ -153,7 +173,7 @@ export default function CalendarScreen() {
                 <Text style={styles.planMain}>⭐ {d.main?.title ?? main?.title}</Text>
               )}
               {d.items.map((i) => (
-                <SmallRow key={i.id} item={i} />
+                <SmallRow key={i.id} item={i} start={pomo.start} />
               ))}
             </View>
           ))}
@@ -177,7 +197,7 @@ export default function CalendarScreen() {
             </Pressable>
             <View style={styles.flex}>
               {d.items.map((i) => (
-                <SmallRow key={i.id} item={i} />
+                <SmallRow key={i.id} item={i} start={pomo.start} />
               ))}
               {d.items.length === 0 && <Text style={styles.free}>free</Text>}
             </View>
@@ -185,8 +205,9 @@ export default function CalendarScreen() {
         ))}
       </Card>}
 
-      {!whole && <SmallList title="Later" items={view.later} />}
-      <SmallList title="Still here, no rush 💚" items={view.earlier} />
+      {!whole && <SmallList title="Later" items={view.later} start={pomo.start} />}
+      <SmallList title="Still here, no rush 💚" items={view.earlier} start={pomo.start} />
+      {pomo.sheet}
     </Screen>
   );
 }
@@ -233,14 +254,29 @@ function BreakLine({ before, after }: { before: Entry | undefined; after: Entry 
   return <Text style={styles.break}>🍵 {gap} min break</Text>;
 }
 
-function BigRow({ item: i }: { item: Entry }) {
+/** Touch: a study block or task starts its pomodoro, the rest opens to change it. */
+function touch(i: Entry, start: Start) {
+  if (canStart(i)) start(...workOf(i));
+  else edit(i);
+}
+const touchLabel = (i: Entry, when: string) => (canStart(i) ? `Start a pomodoro: ${i.title}${when}` : `${KIND[i.kind].label}: ${i.title}${when}. Change`);
+
+function EditButton({ item: i }: { item: Entry }) {
+  return (
+    <Pressable onPress={() => edit(i)} accessibilityRole="button" accessibilityLabel={`Change ${i.title}`} hitSlop={6} style={styles.edit}>
+      <Pencil size={16} color={colors.textMuted} strokeWidth={2.2} />
+    </Pressable>
+  );
+}
+
+function BigRow({ item: i, start }: { item: Entry; start: Start }) {
   const canTick = i.kind === 'study' || i.kind === 'task';
   const minutes = i.start && i.end ? toMin(i.end) - toMin(i.start) : 0;
   return (
     <Pressable
-      onPress={() => edit(i)}
+      onPress={() => touch(i, start)}
       accessibilityRole="button"
-      accessibilityLabel={`${KIND[i.kind].label}: ${i.title}${i.start ? `, ${i.start}` : ''}. Change`}
+      accessibilityLabel={touchLabel(i, i.start ? `, ${i.start}` : '')}
       style={({ pressed }) => [styles.big, { borderLeftColor: subjectColor(i.color) }, pressed && { opacity: 0.85 }]}
     >
       <View style={styles.time}>
@@ -256,6 +292,7 @@ function BigRow({ item: i }: { item: Entry }) {
           {i.subject ? ` · ${i.subject}` : ''}
         </Text>
       </View>
+      {canStart(i) && <EditButton item={i} />}
       {canTick && (
         <Pressable
           onPress={() => toggleDone(i)}
@@ -272,12 +309,12 @@ function BigRow({ item: i }: { item: Entry }) {
   );
 }
 
-function SmallRow({ item: i, withDate }: { item: Entry; withDate?: boolean }) {
+function SmallRow({ item: i, start, withDate }: { item: Entry; start: Start; withDate?: boolean }) {
   return (
     <Pressable
-      onPress={() => edit(i)}
+      onPress={() => touch(i, start)}
       accessibilityRole="button"
-      accessibilityLabel={`${KIND[i.kind].label}: ${i.title}, ${dayName(i.date, 'en', true)}. Change`}
+      accessibilityLabel={touchLabel(i, `, ${dayName(i.date, 'en', true)}`)}
       style={({ pressed }) => [styles.smallRow, pressed && { opacity: 0.85 }]}
     >
       <View style={[styles.dot, { backgroundColor: subjectColor(i.color) }]} />
@@ -286,18 +323,19 @@ function SmallRow({ item: i, withDate }: { item: Entry; withDate?: boolean }) {
         {i.title}
       </Text>
       <Text style={styles.small}>{withDate ? dayName(i.date) : (i.start ?? '')}</Text>
+      {canStart(i) && <EditButton item={i} />}
     </Pressable>
   );
 }
 
-function SmallList({ title, items }: { title: string; items: Entry[] }) {
+function SmallList({ title, items, start }: { title: string; items: Entry[]; start: Start }) {
   if (!items.length) return null;
   return (
     <>
       <Text style={styles.section}>{title}</Text>
       <Card>
         {items.map((i) => (
-          <SmallRow key={i.id} item={i} withDate />
+          <SmallRow key={i.id} item={i} start={start} withDate />
         ))}
       </Card>
     </>
@@ -329,6 +367,8 @@ const styles = StyleSheet.create({
     borderLeftWidth: 6,
     backgroundColor: colors.bgDeep,
   },
+  touch: { minHeight: 44, justifyContent: 'center' },
+  edit: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   time: { width: 50 },
   timeText: { fontFamily: font[800], fontSize: 16, color: colors.text, fontVariant: ['tabular-nums'] },
   rowTitle: { fontFamily: font[700], fontSize: 16, color: colors.text },
@@ -357,10 +397,10 @@ const styles = StyleSheet.create({
   planMain: { fontFamily: font[800], fontSize: 16, color: colors.text, paddingVertical: 4 },
   week: { gap: 4, paddingVertical: 8 },
   weekRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-  weekDay: { width: 78, minHeight: 32, justifyContent: 'center' },
+  weekDay: { width: 78, minHeight: 40, justifyContent: 'center' },
   weekDayText: { fontFamily: font[800], fontSize: 13, color: colors.textSoft },
-  free: { fontFamily: font[600], fontSize: 13, color: colors.textMuted, lineHeight: 32 },
-  smallRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 32 },
+  free: { fontFamily: font[600], fontSize: 13, color: colors.textMuted, lineHeight: 40 },
+  smallRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 40 },
   dot: { width: 10, height: 10, borderRadius: 5 },
   smallTitle: { flex: 1, fontFamily: font[700], fontSize: 14, color: colors.text },
 });

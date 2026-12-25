@@ -10,6 +10,7 @@ import { FocusTimer } from '@/components/FocusTimer';
 import { PomoCount } from '@/components/StartPomo';
 import { LeaveReminder } from '@/components/LeaveReminder';
 import { Chip, PrimaryButton, Screen, SecondaryButton, Sheet } from '@/components/ui';
+import { workLabel } from '@/data/calendar';
 import { listApps, useDistractions } from '@/data/distractions';
 import { usePlayer } from '@/data/player';
 import { KIND_LABEL, KINDS, trackById, type TrackKind } from '@/data/tracks';
@@ -31,6 +32,7 @@ export default function FocusScreen() {
   const params = useLocalSearchParams<{ taskId?: string; mode?: string }>();
   const f = useFocus();
   const task = useStore((s) => s.tasks.find((t) => t.id === f.taskId && !t.doneAt));
+  const work = useStore((s) => workLabel(s, f.taskId, f.itemId));
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pick, setPick] = useState<Pick>({ type: 'focus', min: 25 });
   // The chips show and control the mini player: Off pauses it.
@@ -134,13 +136,13 @@ export default function FocusScreen() {
       <Pressable
         onPress={() => !active && setPickerOpen(true)}
         accessibilityRole="button"
-        accessibilityLabel={`Working on ${task?.title ?? 'anything'}. Change`}
+        accessibilityLabel={`Working on ${work ?? 'anything'}. Change`}
         style={styles.workingOn}
       >
         <View style={styles.workingText}>
           <Text style={styles.workingLabel}>Working on</Text>
           <Text style={styles.workingTitle} numberOfLines={1}>
-            {task ? `${task.emoji} ${task.title}` : '✨ Just focusing'}
+            {work ?? '✨ Just focusing'}
           </Text>
         </View>
         {task && <PomoCount taskId={task.id} />}

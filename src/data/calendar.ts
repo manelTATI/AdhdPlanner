@@ -1,7 +1,7 @@
 // What the Calendar screen shows, worked out from the store.
 import { chosenMain } from './mainTask';
 import { addDays, daysBetween, type PlanItem } from './planRules';
-import { dayKey, selectOpenToday, type State, type Task } from './store';
+import { dayKey, selectOpenToday, useStore, type State, type Task } from './store';
 
 export type Entry = PlanItem & { emoji: string; done: boolean };
 type Data = Pick<State, 'tasks' | 'calendar'>;
@@ -26,6 +26,34 @@ export function entries({ tasks, calendar }: Data): Entry[] {
       return { ...i, title: t?.title ?? i.title, emoji: t?.emoji ?? KIND[i.kind].emoji, done: !!i.doneAt || !!t?.doneAt };
     })
     .sort(byTime);
+}
+
+/** What the timer is for ("📖 Maths"), or null for just focusing. */
+export function workLabel({ tasks, calendar }: Data, taskId: string | null, itemId: string | null): string | null {
+  const t = tasks.find((x) => x.id === taskId && !x.doneAt);
+  if (t) return `${t.emoji} ${t.title}`;
+  const i = calendar.find((x) => x.id === itemId && !x.doneAt);
+  return i ? `${KIND[i.kind].emoji} ${i.title}` : null;
+}
+
+/** What to give the timer for an entry: its task, or the entry itself when it has none. */
+export function workOf(i: Entry): [taskId: string | null, itemId: string | null] {
+  return useStore.getState().tasks.some((t) => t.id === i.taskId) ? [i.taskId, null] : [null, i.id];
+}
+
+/** Exams and events happen by themselves; study blocks and tasks are for you to start. */
+export const canStart = (i: Pick<Entry, 'kind' | 'done'>) => (i.kind === 'study' || i.kind === 'task') && !i.done;
+
+/** Done, or not done after all. An entry of a task ticks the task itself. */
+export function toggleEntry(i: Entry) {
+  const s = useStore.getState();
+  if (i.taskId && s.tasks.some((t) => t.id === i.taskId)) {
+    if (i.done) s.undoTask(i.taskId);
+    else s.completeTask(i.taskId);
+    return;
+  }
+  const before = s.calendar.find((c) => c.id === i.id);
+  if (before) s.applyRows([{ table: 'calendar_items', id: i.id, before, after: { ...before, doneAt: i.done ? null : new Date().toISOString() } }]);
 }
 
 export function calendarView(data: Data, today: string) {

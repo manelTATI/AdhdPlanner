@@ -150,7 +150,7 @@ export default function TodayScreen() {
       <NameCard />
       <HomeScreenCard />
 
-      <DueCard />
+      <DueCard onStart={pomo.start} />
       {main && (
         <MainTaskCard
           key={dayKey()}

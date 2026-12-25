@@ -23,6 +23,8 @@ type FocusState = {
   mode: FocusMode;
   kind: FocusKind;
   taskId: string | null;
+  /** The calendar entry you work on, when it has no task of its own. */
+  itemId: string | null;
   /** Running: when the round ends. Break: when the break ends. */
   endsAt: number | null;
   /** Paused: time still to go. */
@@ -32,7 +34,7 @@ type FocusState = {
   /** How grown the plant is (0..1); kept after stopping early. */
   growth: number;
 
-  pickTask: (taskId: string | null) => void;
+  pickTask: (taskId: string | null, itemId?: string | null) => void;
   start: (kind: FocusKind) => void;
   startBreak: (minutes: BreakMinutes) => void;
   pause: () => void;
@@ -72,12 +74,13 @@ export const useFocus = create<FocusState>()(
         mode: 'idle',
         kind: 25,
         taskId: null,
+        itemId: null,
         endsAt: null,
         remainingMs: null,
         breakMin: 5,
         growth: 0.3,
 
-        pickTask: (taskId) => set({ taskId }),
+        pickTask: (taskId, itemId = null) => set({ taskId, itemId }),
         start: (kind) => set({ mode: 'running', kind, endsAt: Date.now() + durationOf(kind), remainingMs: null, growth: 0.3 }),
         startBreak: (minutes) => set({ mode: 'break', breakMin: minutes, endsAt: Date.now() + minutes * MIN, remainingMs: null }),
         pause: () => {
@@ -112,7 +115,7 @@ export const useFocus = create<FocusState>()(
       name: 'adhd-planner/focus-v2',
       version: 1,
       storage: createJSONStorage(() => AsyncStorage),
-      partialize: ({ mode, kind, taskId, endsAt, remainingMs, breakMin, growth }) => ({ mode, kind, taskId, endsAt, remainingMs, breakMin, growth }),
+      partialize: ({ mode, kind, taskId, itemId, endsAt, remainingMs, breakMin, growth }) => ({ mode, kind, taskId, itemId, endsAt, remainingMs, breakMin, growth }),
     },
   ),
 );

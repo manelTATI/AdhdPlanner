@@ -1,18 +1,28 @@
 import { Redirect, Tabs } from "expo-router";
 import { useEffect, useState } from "react";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 
 import { MiniPlayer } from "@/components/MiniPlayer";
 import { MenuEdgeSwipe, SideMenu } from "@/components/SideMenu";
 import { TabBar } from "@/components/TabBar";
 import { useAuth } from "@/data/auth";
+import { timeLeft, useClock, useFocus } from "@/data/focus";
 import { isAway, useStore } from "@/data/store";
 import { useSyncStatus } from "@/data/sync";
 import { syncConfigured } from "@/lib/env";
+import { useAwake } from "@/lib/useAwake";
 import { colors } from "@/theme";
 
 // The "is this a new app open?" check runs once per launch, not every time the tabs remount.
 let openChecked = false;
+
+/** A web app can't ring once the phone has locked itself, so the screen stays on while the timer runs. */
+function TimerAwake() {
+  const running = useFocus((f) => f.mode === "running" || f.mode === "break");
+  const left = useClock((c) => timeLeft(useFocus.getState(), c.now) > 0);
+  useAwake(Platform.OS === "web" && running && left);
+  return null;
+}
 
 export default function TabsLayout() {
   const guideSeen = useStore((s) => s.guideSeen);
@@ -68,6 +78,7 @@ export default function TabsLayout() {
       </Tabs>
       {/* The mini player (or the running timer) sits above the tab bar on every tab. */}
       <MiniPlayer />
+      <TimerAwake />
       {/* Swipe right from the left edge, or tap ☰ on Today, to open the side menu. */}
       <MenuEdgeSwipe />
       <SideMenu />
