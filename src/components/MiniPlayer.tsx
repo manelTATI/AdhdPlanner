@@ -1,4 +1,5 @@
-// The lofi mini player: floats on every tab, 10 px above the tab bar, 20 px from the sides.
+// The bottom bar on every tab, right above the tab bar: the lofi mini player, or the Focus timer while it runs.
+// One bar for both, so it never covers more than one row of the screen.
 // A spinning record, the track name with tiny equaliser bars (tap them to see all sounds), "next" and play/pause,
 // and a thin yellow line along the bottom that shows how far the track has played.
 import { Pause, Play, SkipForward } from '@/components/icons';
@@ -19,13 +20,15 @@ import Svg, { Circle } from 'react-native-svg';
 
 import { SoundList } from '@/components/SoundList';
 import { tabBarHeight } from '@/components/TabBar';
+import { TimerRow, useTimerWidgetOn } from '@/components/TimerWidget';
 import { usePlayer } from '@/data/player';
 import { KIND_LABEL, trackById } from '@/data/tracks';
 import { colors, font } from '@/theme';
 
-export const PLAYER_HEIGHT = 60;
-/** Bottom padding for scroll screens in the tabs, so the last item always scrolls above the player and the floating timer. */
-export const TAB_SCROLL_BOTTOM = 110 + PLAYER_HEIGHT + 12 + 44;
+/** Height of the bar above the tab bar. (Tab screens already end above the tab bar itself.) */
+export const DOCK_HEIGHT = 66;
+/** Bottom padding for scroll screens in the tabs, so the last item always scrolls above the bar. */
+export const TAB_SCROLL_BOTTOM = DOCK_HEIGHT + 24;
 
 export function MiniPlayer() {
   const insets = useSafeInsets();
@@ -35,9 +38,18 @@ export function MiniPlayer() {
   const track = usePlayer((s) => trackById(s.trackId));
   const { toggle, next } = usePlayer.getState();
   const [listOpen, setListOpen] = useState(false);
+  const timerOn = useTimerWidgetOn();
+
+  if (timerOn) {
+    return (
+      <View style={[styles.wrap, { bottom: tabBarHeight(insets.bottom) }]}>
+        <TimerRow />
+      </View>
+    );
+  }
 
   return (
-    <View style={[styles.wrap, { bottom: tabBarHeight(insets.bottom) + 10 }]}>
+    <View style={[styles.wrap, { bottom: tabBarHeight(insets.bottom) }]}>
       <View style={styles.player}>
         <Pressable
           onPress={() => setListOpen(true)}
@@ -156,25 +168,29 @@ function Bar({ playing, speed, still }: { playing: boolean; speed: number; still
 const styles = StyleSheet.create({
   wrap: {
     position: 'absolute',
-    left: 20,
-    right: 20,
-    height: PLAYER_HEIGHT,
-    borderRadius: 18,
-    boxShadow: '0px 8px 22px rgba(0,0,0,0.35)',
+    left: 0,
+    right: 0,
+    height: DOCK_HEIGHT,
+    paddingHorizontal: 12,
+    paddingTop: 6,
+    paddingBottom: 6,
+    // Solid, so nothing shows through behind the buttons.
+    backgroundColor: colors.bgDeep,
+    borderTopWidth: 1,
+    borderTopColor: colors.cardStrong,
   },
   player: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingTop: 8,
-    paddingRight: 8,
-    paddingBottom: 8,
-    paddingLeft: 10,
-    borderRadius: 18,
+    paddingVertical: 3,
+    paddingRight: 6,
+    paddingLeft: 8,
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: colors.line,
-    backgroundColor: 'rgba(30,74,55,0.92)',
+    backgroundColor: 'rgba(30,74,55,1)',
     overflow: 'hidden',
     userSelect: 'none',
   },

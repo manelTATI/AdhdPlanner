@@ -22,6 +22,7 @@ export { default as Lightbulb } from 'lucide-react-native/icons/lightbulb';
 export { default as ListChecks } from 'lucide-react-native/icons/list-checks';
 export { default as Minus } from 'lucide-react-native/icons/minus';
 export { default as Moon } from 'lucide-react-native/icons/moon';
+export { default as Music } from 'lucide-react-native/icons/music';
 export { default as Pause } from 'lucide-react-native/icons/pause';
 export { default as PhoneOff } from 'lucide-react-native/icons/phone-off';
 export { default as Play } from 'lucide-react-native/icons/play';

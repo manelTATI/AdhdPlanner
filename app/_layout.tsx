@@ -17,6 +17,9 @@ import { createSessionFromUrl } from '@/lib/authLinks';
 import { startLeaveReminder } from '@/lib/leaveReminder';
 import { colors, PHONE_WIDTH } from '@/theme';
 
+/** On web the fonts come from public/index.html, and nothing waits for them. */
+const isWeb = Platform.OS === 'web';
+
 startAuth();
 void startNudges(); // plans Mochi's nudges once the saved data has loaded; never asks for permission
 startFocusSounds(); // finishes the Focus round when the time is up, with a short sound
@@ -39,7 +42,7 @@ function useSyncFollowsLogin(storeReady: boolean) {
 }
 
 export default function RootLayout() {
-  const [fontsLoaded] = useFonts({ Nunito_400Regular, Nunito_600SemiBold, Nunito_700Bold, Nunito_800ExtraBold });
+  const [fontsLoaded] = useFonts(isWeb ? {} : { Nunito_400Regular, Nunito_600SemiBold, Nunito_700Bold, Nunito_800ExtraBold });
   const storeReady = useStoreHydrated();
   const focusReady = useFocusHydrated();
   const authReady = useAuth((s) => s.ready);
@@ -49,7 +52,11 @@ export default function RootLayout() {
     if (storeReady) useStore.getState().clearOldDemo(); // examples saved by older versions
   }, [storeReady]);
 
-  const ready = fontsLoaded && storeReady && focusReady && authReady && authHydrated;
+  const ready = (isWeb || fontsLoaded) && storeReady && focusReady && authReady && authHydrated;
+
+  useEffect(() => {
+    if (ready && isWeb) document.getElementById('splash')?.remove(); // the picture in public/index.html
+  }, [ready]);
 
   return (
     // On web, the app sits in a phone-wide column on a darker page, like the design.

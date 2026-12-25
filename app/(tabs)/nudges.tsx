@@ -159,7 +159,7 @@ function PhoneExplainer() {
         Your own reminders come at the times you choose, and can make a sound. Mochi&apos;s nudges are silent and never come in your quiet hours.
       </Text>
       <View style={styles.explainerButtons}>
-        <PrimaryButton title="Yes, remind me" onPress={allow} disabled={asking} style={styles.flex} />
+        <PrimaryButton title="Yes please" onPress={allow} disabled={asking} style={styles.flex} />
         <SecondaryButton title="Not now" onPress={() => useNudges.getState().dismissExplainer()} style={styles.flex} />
       </View>
     </Card>

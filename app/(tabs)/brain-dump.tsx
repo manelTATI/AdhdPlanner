@@ -17,7 +17,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeInsets } from '@/lib/safeArea';
 
-import { PLAYER_HEIGHT } from '@/components/MiniPlayer';
+import { DOCK_HEIGHT } from '@/components/MiniPlayer';
 import { MochiAvatar } from '@/components/MochiAvatar';
 import { MochiCard } from '@/components/MochiCard';
 import { MovingBackground } from '@/components/MovingBackground';
@@ -27,13 +27,16 @@ import { MAX_MESSAGE, sendChat, setChatNotice, useChatUi } from '@/data/chat';
 import { MAX_TEXT, selectName, useStore, type ChatMessage, type Thought } from '@/data/store';
 import { stepTick } from '@/lib/feedback';
 import { keepFocusOnSubmit } from '@/lib/keepFocus';
-import { TIMER_WIDGET_ROOM, useTimerWidgetOn } from '@/components/TimerWidget';
 import { pickImage } from '@/lib/pickImage';
 import { colors, font, radius, space } from '@/theme';
 
 const DARK = colors.bg; // dark text on yellow
 /** One tap sends these to Mochi. They also work without AI (localCalls in mochiOps.ts). */
-const QUICK = ['Make today lighter', 'Move today to tomorrow', 'Reschedule my week'];
+const QUICK = [
+  { label: 'Lighter day', say: 'Make today lighter' },
+  { label: 'Tomorrow', say: 'Move today to tomorrow' },
+  { label: 'Fix my week', say: 'Reschedule my week' },
+];
 
 /** Enter sends, also in a box with several lines. On web, only a key handler can do that and keep the cursor there. */
 const enterSends = Platform.OS === 'web' ? {} : keepFocusOnSubmit;
@@ -47,10 +50,9 @@ export default function BrainDumpScreen() {
   const typing = useChatUi((s) => s.typing);
   const keyboard = useKeyboardHeight();
 
-  // Tab screens already end above the tab bar: leave room for the mini player (and the floating timer) and a gap.
+  // Tab screens already end above the tab bar: leave room for the bar with the mini player, and a gap.
   // While typing, sit just above the keyboard (it covers the tab bar too).
-  const timerOn = useTimerWidgetOn();
-  const restBottom = 10 + PLAYER_HEIGHT + 12 + (timerOn ? TIMER_WIDGET_ROOM : 0);
+  const restBottom = DOCK_HEIGHT + 10;
   const bottom = keyboard > 0 ? Math.max(8, keyboard - tabBarHeight(insets.bottom) + 8) : restBottom;
 
   return (
@@ -158,13 +160,15 @@ function Talk() {
       </ScrollView>
 
       {!draft && !photo && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.quick} contentContainerStyle={styles.quickRow} keyboardShouldPersistTaps="handled">
+        <View style={styles.quickRow}>
           {QUICK.map((q) => (
-            <Pressable key={q} onPress={() => sendChat(q)} disabled={busy} accessibilityRole="button" style={({ pressed }) => [styles.quickPill, (pressed || busy) && { opacity: 0.6 }]}>
-              <Text style={styles.quickText}>{q}</Text>
+            <Pressable key={q.say} onPress={() => sendChat(q.say)} disabled={busy} accessibilityRole="button" accessibilityLabel={q.say} style={({ pressed }) => [styles.quickPill, (pressed || busy) && { opacity: 0.6 }]}>
+              <Text style={styles.quickText} numberOfLines={1}>
+                {q.label}
+              </Text>
             </Pressable>
           ))}
-        </ScrollView>
+        </View>
       )}
       {photo && (
         <View style={styles.photoRow}>
@@ -191,7 +195,7 @@ function Talk() {
           onSubmitEditing={send}
           onKeyPress={onKey}
           {...enterSends}
-          placeholder="Dump it here, messy is fine…"
+          placeholder="Dump it here…"
           placeholderTextColor={colors.textMuted}
           maxLength={MAX_MESSAGE}
           multiline // a pasted plan keeps its lines; Enter sends
@@ -435,9 +439,8 @@ const styles = StyleSheet.create({
   ideaAdded: { backgroundColor: 'rgba(123,211,137,0.18)' },
   ideaButtonText: { fontFamily: font[800], fontSize: 13, color: DARK },
   ideaAddedText: { color: colors.green },
-  quick: { flexGrow: 0 },
-  quickRow: { gap: 8 },
-  quickPill: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 14, borderRadius: radius.pill, borderWidth: 2, borderColor: colors.line, backgroundColor: 'rgba(11,33,24,0.92)' },
+  quickRow: { flexDirection: 'row', gap: 8 },
+  quickPill: { flexGrow: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, borderRadius: radius.pill, borderWidth: 2, borderColor: colors.line, backgroundColor: 'rgba(11,33,24,0.92)' },
   quickText: { fontFamily: font[700], fontSize: 14, color: colors.text },
   inputBar: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   input: {

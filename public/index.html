@@ -16,6 +16,35 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="theme-color" content="#0F2A1F" />
 
+    <!-- Small web versions of Nunito (Latin letters only), so the text never waits for the fonts. The phone app loads them in app/_layout.tsx. -->
+    <link rel="preload" href="/fonts/nunito-600.woff" as="font" type="font/woff" crossorigin />
+    <link rel="preload" href="/fonts/nunito-700.woff" as="font" type="font/woff" crossorigin />
+    <link rel="preload" href="/fonts/nunito-800.woff" as="font" type="font/woff" crossorigin />
+    <style>
+      @font-face { font-family: 'Nunito_400Regular'; src: url('/fonts/nunito-400.woff') format('woff'); font-display: swap; }
+      @font-face { font-family: 'Nunito_600SemiBold'; src: url('/fonts/nunito-600.woff') format('woff'); font-display: swap; }
+      @font-face { font-family: 'Nunito_700Bold'; src: url('/fonts/nunito-700.woff') format('woff'); font-display: swap; }
+      @font-face { font-family: 'Nunito_800ExtraBold'; src: url('/fonts/nunito-800.woff') format('woff'); font-display: swap; }
+      /* Shown at once, until the app is ready (app/_layout.tsx takes it away). */
+      #splash {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        background: #0f2a1f;
+        color: #f4fbf6;
+        font: 18px 'Nunito_800ExtraBold', system-ui, sans-serif;
+      }
+      #splash img {
+        width: 96px;
+        height: 96px;
+        border-radius: 24px;
+      }
+    </style>
+
     <!-- The `react-native-web` recommended style reset: https://necolas.github.io/react-native-web/docs/setup/#root-element -->
     <style id="expo-reset">
       html,
@@ -44,5 +73,6 @@
   <body>
     <noscript> You need to enable JavaScript to run this app. </noscript>
     <div id="root"></div>
+    <div id="splash"><img src="/apple-touch-icon.png" alt="" />ADHD Planner</div>
   </body>
 </html>

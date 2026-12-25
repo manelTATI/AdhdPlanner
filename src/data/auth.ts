@@ -4,7 +4,7 @@ import type { Session } from '@supabase/supabase-js';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
-import { supabase } from '@/lib/supabase';
+import { savedSession, supabase } from '@/lib/supabase';
 
 import { useDistractions } from './distractions';
 import { useStore } from './store';
@@ -24,8 +24,8 @@ type Auth = {
 export const useAuth = create<Auth>()(
   persist(
     (set) => ({
-      session: null,
-      ready: supabase == null, // no keys in .env: nothing to wait for
+      session: savedSession(),
+      ready: supabase == null || savedSession() !== null, // no keys in .env: nothing to wait for
       localOnly: false,
       hadAccount: false,
       setLocalOnly: (localOnly) => set({ localOnly }),
@@ -46,9 +46,11 @@ export function startAuth() {
   started = true;
   sb.auth
     .getSession()
-    .then(({ data }) => useAuth.setState({ session: data.session, ready: true }))
+    // Still saved but not renewed (offline): you stay logged in. A login that really ended is no longer saved.
+    .then(({ data }) => useAuth.setState({ session: data.session ?? savedSession(), ready: true }))
     .catch(() => useAuth.setState({ ready: true }));
-  sb.auth.onAuthStateChange((_event, session) => {
+  sb.auth.onAuthStateChange((event, renewed) => {
+    const session = renewed ?? (event === 'INITIAL_SESSION' ? savedSession() : null);
     useAuth.setState({ session, ready: true, ...(session ? { localOnly: false, hadAccount: true } : {}) });
   });
 }
