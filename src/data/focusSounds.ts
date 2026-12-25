@@ -4,7 +4,8 @@
 import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
 import { AppState, Platform } from 'react-native';
 
-import { formatClock, timeLeft, useClock, useFocus } from '@/data/focus';
+import { formatClock, MIN, timeLeft, useClock, useFocus } from '@/data/focus';
+import { setTimerOnLockScreen } from '@/data/player';
 import { useStore } from '@/data/store';
 import { celebrate } from '@/lib/feedback';
 import { setTabTitle } from '@/lib/tabTitle';
@@ -74,8 +75,14 @@ function check() {
 function showTime() {
   const now = Date.now();
   useClock.setState({ now });
-  const left = timeLeft(useFocus.getState(), now);
+  const f = useFocus.getState();
+  const left = timeLeft(f, now);
   setTabTitle(left > 0 ? formatClock(left) : null);
+  // On the lock screen: the end time stays right even if the phone stops updating the minutes.
+  const name = f.mode === 'break' ? '🍵 Break' : '🌱 Focus';
+  const end = new Date(f.endsAt ?? now);
+  const until = `${String(end.getHours()).padStart(2, '0')}:${String(end.getMinutes()).padStart(2, '0')}`;
+  setTimerOnLockScreen(left > 0 ? { title: f.mode === 'paused' ? `${name} paused` : `${name} until ${until}`, artist: `${Math.ceil(left / MIN)} min left` } : null);
 }
 
 function tick() {

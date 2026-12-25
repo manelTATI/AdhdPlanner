@@ -27,6 +27,7 @@ import { MAX_MESSAGE, sendChat, setChatNotice, useChatUi } from '@/data/chat';
 import { MAX_TEXT, selectName, useStore, type ChatMessage, type Thought } from '@/data/store';
 import { stepTick } from '@/lib/feedback';
 import { keepFocusOnSubmit } from '@/lib/keepFocus';
+import { TIMER_WIDGET_ROOM, useTimerWidgetOn } from '@/components/TimerWidget';
 import { pickImage } from '@/lib/pickImage';
 import { colors, font, radius, space } from '@/theme';
 
@@ -46,9 +47,10 @@ export default function BrainDumpScreen() {
   const typing = useChatUi((s) => s.typing);
   const keyboard = useKeyboardHeight();
 
-  // Tab screens already end above the tab bar: leave room for the mini player and a gap.
+  // Tab screens already end above the tab bar: leave room for the mini player (and the floating timer) and a gap.
   // While typing, sit just above the keyboard (it covers the tab bar too).
-  const restBottom = 10 + PLAYER_HEIGHT + 12;
+  const timerOn = useTimerWidgetOn();
+  const restBottom = 10 + PLAYER_HEIGHT + 12 + (timerOn ? TIMER_WIDGET_ROOM : 0);
   const bottom = keyboard > 0 ? Math.max(8, keyboard - tabBarHeight(insets.bottom) + 8) : restBottom;
 
   return (

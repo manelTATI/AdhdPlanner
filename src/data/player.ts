@@ -61,9 +61,24 @@ function load(track: Track) {
   return player;
 }
 
+/** While the Focus timer runs, the lock screen shows the time instead of the track name. */
+let timerText: { title: string; artist: string } | null = null;
+const lockScreenText = (track: Track) => (timerText ? { title: timerText.title, artist: `${timerText.artist} · ${track.title}` } : { title: track.title, artist: PLAYLIST_NAME });
+
+export function setTimerOnLockScreen(text: { title: string; artist: string } | null) {
+  if (text?.title === timerText?.title && text?.artist === timerText?.artist) return;
+  timerText = text;
+  if (!player || !usePlayer.getState().playing) return;
+  try {
+    player.updateLockScreenMetadata(lockScreenText(trackById(usePlayer.getState().trackId)));
+  } catch {
+    // Not available here: the timer still works.
+  }
+}
+
 function showOnLockScreen(p: AudioPlayer, track: Track) {
   try {
-    p.setActiveForLockScreen(true, { title: track.title, artist: PLAYLIST_NAME });
+    p.setActiveForLockScreen(true, lockScreenText(track));
   } catch {
     // Not available here (web, some Expo Go versions): playing still works.
   }

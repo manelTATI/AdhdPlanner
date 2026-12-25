@@ -5,6 +5,7 @@ import { View } from "react-native";
 import { MiniPlayer } from "@/components/MiniPlayer";
 import { MenuEdgeSwipe, SideMenu } from "@/components/SideMenu";
 import { TabBar } from "@/components/TabBar";
+import { TimerWidget } from "@/components/TimerWidget";
 import { useAuth } from "@/data/auth";
 import { isAway, useStore } from "@/data/store";
 import { useSyncStatus } from "@/data/sync";
@@ -68,6 +69,8 @@ export default function TabsLayout() {
       </Tabs>
       {/* The lofi mini player floats above the tab bar on every tab. */}
       <MiniPlayer />
+      {/* While the timer runs, it floats above the mini player (not on Focus itself). */}
+      <TimerWidget />
       {/* Swipe right from the left edge, or tap ☰ on Today, to open the side menu. */}
       <MenuEdgeSwipe />
       <SideMenu />

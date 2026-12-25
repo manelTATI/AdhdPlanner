@@ -15,6 +15,7 @@ import { usePlayer } from '@/data/player';
 import { KIND_LABEL, KINDS, trackById, type TrackKind } from '@/data/tracks';
 import { BREAKS, focusDuration, formatClock, MIN, plantGrowth, timeLeft, useClock, useFocus, type BreakMinutes, type FocusKind } from '@/data/focus';
 import { selectOpenToday, useStore } from '@/data/store';
+import { canFloat, openFloatingTimer } from '@/lib/floatingTimer';
 import { colors, font, radius } from '@/theme';
 
 const SOUNDS: (TrackKind | 'off')[] = [...KINDS, 'off'];
@@ -181,6 +182,7 @@ export default function FocusScreen() {
         />
         {active && <SecondaryButton title="Stop early" onPress={stop} style={styles.sideButton} />}
       </View>
+      {canFloat() && <SecondaryButton title="Keep it on top of other apps" onPress={() => void openFloatingTimer()} />}
 
       <View style={styles.group}>
         <Text style={styles.label}>Sound</Text>
